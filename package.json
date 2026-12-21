@@ -1,0 +1,13 @@
+{
+  "name": "clinic-management",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["client", "server"],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,magenta \"npm:dev -w server\" \"npm:dev -w client\"",
+    "migrate": "npm run migrate -w server",
+    "test": "npm test -w server"
+  },
+  "devDependencies": { "concurrently": "^9.1.0" }
+}

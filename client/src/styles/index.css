@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* ClinicCare palette (from the approved prototype) */
+@theme {
+  --color-primary: #2a14b4;
+  --color-primary-container: #4338ca;
+  --color-sidebar: #302f39;
+  --color-sidebar-deep: #25242d;
+  --color-surface: #ffffff;
+  --color-lavender: #f6f2fe;
+  --color-lavender-2: #f0ecf8;
+  --color-lavender-3: #e4e0f3;
+  --color-page: #fcf8ff;
+  --color-ink: #1b1b23;
+  --color-muted: #626071;
+  --color-line: #c7c4d7;
+  --color-accent-mint: #82f5c1;
+  --color-accent-mint-ink: #006c4a;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --shadow-card: 0 8px 28px #24145b12;
+}
+
+body { margin: 0; background: var(--color-page); color: var(--color-ink); font-size: 14px; }
+input:focus, textarea:focus, select:focus { outline: none; border-color: #4338ca; box-shadow: 0 0 0 3px #2a14b418; }
+
+/* Modal entrance */
+@keyframes modal-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes modal-pop { from { opacity: 0; transform: translateY(10px) scale(.98) } to { opacity: 1; transform: none } }
+.modal-backdrop { animation: modal-fade .16s ease-out }
+.modal-card { animation: modal-pop .2s ease-out }
+@media (prefers-reduced-motion: reduce) { .modal-backdrop, .modal-card { animation: none } }

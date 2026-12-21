@@ -1,0 +1,2 @@
+ALTER TABLE patients ALTER COLUMN phone DROP NOT NULL;
+ALTER TABLE patients DROP COLUMN email;
