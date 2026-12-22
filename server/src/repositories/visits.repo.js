@@ -3,7 +3,8 @@ const SELECT = `
   SELECT v.id, v.patient_id, v.visit_date, v.visit_type, v.symptoms, v.clinical_notes, v.follow_up_date, v.created_at, v.updated_at,
          u.full_name AS created_by_name,
          coalesce((SELECT json_agg(json_build_object('name', m.medicine_name, 'strength', m.strength, 'dosage', m.dosage,
-                                                      'duration', m.duration, 'instructions', m.instructions) ORDER BY m.position)
+                                                      'duration', m.duration, 'instructions', m.instructions,
+                                                      'quantity', m.quantity, 'morning', m.morning, 'noon', m.noon, 'night', m.night) ORDER BY m.position)
                      FROM visit_medicines m WHERE m.visit_id = v.id), '[]'::json) AS medicines
     FROM visits v LEFT JOIN users u ON u.id = v.created_by`;
 
@@ -16,9 +17,10 @@ export const get = async (db, clinicId, patientId, id) =>
 async function writeMedicines(db, clinicId, visitId, medicines) {
   for (const [i, m] of medicines.entries())
     await db.query(
-      `INSERT INTO visit_medicines(clinic_id, visit_id, position, medicine_name, strength, dosage, duration, instructions)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [clinicId, visitId, i, m.name, m.strength ?? null, m.dosage ?? null, m.duration ?? null, m.instructions ?? null]);
+      `INSERT INTO visit_medicines(clinic_id, visit_id, position, medicine_name, strength, dosage, duration, instructions, quantity, morning, noon, night)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [clinicId, visitId, i, m.name, m.strength ?? null, m.dosage ?? null, m.duration ?? null, m.instructions ?? null,
+       m.quantity ?? null, m.morning ?? null, m.noon ?? null, m.night ?? null]);
 }
 
 export async function create(db, clinicId, patientId, userId, v, today) {

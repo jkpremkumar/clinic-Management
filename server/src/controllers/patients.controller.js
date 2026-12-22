@@ -6,3 +6,5 @@ export const get = async (req, res) => res.json(await svc.get(req.auth, req.para
 export const update = async (req, res) => res.json(await svc.update(req.auth, req.params.id, req.body, req.ip));
 export const document = async (req, res) => res.json(await svc.document(req.auth, req.params.id, req.ip));
 export const remove = async (req, res) => { await svc.remove(req.auth, req.params.id, req.ip); res.status(204).end(); };
+export const getWordNote = async (req, res) => res.json(await svc.getWordNote(req.auth, req.params.id));
+export const saveWordNote = async (req, res) => res.json(await svc.saveWordNote(req.auth, req.params.id, req.body.content, req.ip));

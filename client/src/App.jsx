@@ -8,6 +8,7 @@ import ForgotPasswordPage from './features/auth/ForgotPasswordPage.jsx';
 import PatientsPage from './features/patients/PatientsPage.jsx';
 import PatientDetailPage from './features/patients/PatientDetailPage.jsx';
 import PatientDocumentPage from './features/patients/PatientDocumentPage.jsx';
+import SettingsPage from './features/settings/SettingsPage.jsx';
 import ReportsPage from './features/reports/ReportsPage.jsx';
 import SetPasswordPage from './features/auth/SetPasswordPage.jsx';
 
@@ -26,7 +27,7 @@ export default function App() {
             <Route path="patients" element={<PatientsPage />} />
             <Route path="patients/:id" element={<PatientDetailPage />} />
           </Route>
-                    <Route path="settings" element={<Placeholder title="Settings" description="Clinic settings." />} />
+                    <Route path="settings" element={<SettingsPage />} />
           <Route element={<ProtectedRoute doctorOnly />}>
             <Route path="patients/:id/document" element={<PatientDocumentPage />} />
             <Route path="reports" element={<ReportsPage />} />

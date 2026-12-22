@@ -9,6 +9,7 @@ export const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone:
 const medicine = z.object({
   name: z.string().trim().min(1, 'Enter the medicine name').max(200),
   strength: opt(100), dosage: opt(300), duration: opt(100), instructions: opt(2000),
+  quantity: opt(60), morning: opt(60), noon: opt(60), night: opt(60),
 }).strict();
 
 const fields = {

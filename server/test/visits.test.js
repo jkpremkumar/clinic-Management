@@ -102,3 +102,56 @@ test('deleting a patient also removes their visits and medicines', async () => {
   }));
   assert.deepEqual(left, { visits: 0, meds: 0 });
 });
+
+test('word note: doctor saves and reloads it; others and other clinics are blocked', async () => {
+  const { A, B, recA, workA, pA } = await setup();
+  const url = `/api/patients/${pA.id}/word-note`;
+  assert.equal((await request(app).get(url).set(...auth(A.token))).body.content, '');
+  const put = await request(app).put(url).set(...auth(A.token)).send({ content: 'Line 1\nLine 2' });
+  assert.equal(put.status, 200);
+  await request(app).put(url).set(...auth(A.token)).send({ content: 'Updated text' });
+  const got = await request(app).get(url).set(...auth(A.token));
+  assert.equal(got.body.content, 'Updated text');
+  for (const t of [recA.token, workA.token]) {
+    assert.equal((await request(app).get(url).set(...auth(t))).status, 403);
+    assert.equal((await request(app).put(url).set(...auth(t)).send({ content: 'x' })).status, 403);
+  }
+  assert.equal((await request(app).get(url).set(...auth(B.token))).status, 404);
+  assert.equal((await request(app).put(url).set(...auth(B.token)).send({ content: 'x' })).status, 404);
+});
+
+test('patient list date filter: registered or document saved that day, saved ones first, doctor-only doc info', async () => {
+  const { A, recA, pA } = await setup();
+  const today = todayIST();
+  const mk = async (name) => (await request(app).post('/api/patients').set(...auth(A.token)).send({ fullName: name, reportedIssue: 'x' })).body;
+  const p2 = await mk('Second Patient');
+  await request(app).put(`/api/patients/${pA.id}/word-note`).set(...auth(A.token)).send({ content: 'saved today' });
+  const doc = await request(app).get(`/api/patients?date=${today}`).set(...auth(A.token));
+  assert.equal(doc.status, 200);
+  assert.equal(doc.body.items[0].id, pA.id);                 // document saved today comes first
+  assert.ok(doc.body.items[0].documentSavedAt);
+  assert.ok(doc.body.items.some((p) => p.id === p2.id));     // registered today
+  assert.equal((await request(app).get('/api/patients?date=2000-01-01').set(...auth(A.token))).body.total, 0);
+  const rec = await request(app).get(`/api/patients?date=${today}`).set(...auth(recA.token));
+  assert.equal(rec.status, 200);
+  assert.equal(rec.body.items.find((p) => p.id === pA.id).documentSavedAt, undefined);
+  assert.equal((await request(app).get('/api/patients?date=bad').set(...auth(A.token))).status, 400);
+});
+
+test('certificate fields: medicine quantity + morning/noon/night doses and clinic letterhead are saved', async () => {
+  const { A, pA } = await setup();
+  const v = await post(A.token, pA.id, { symptoms: 'Blood pressure', medicines: [
+    { name: 'Cactus Grand 30', quantity: '30ml', night: '2 Drops', duration: '10 days' },
+    { name: 'Glononine 30', quantity: '30ml', morning: '2 Drops' } ] });
+  assert.equal(v.status, 201);
+  assert.equal(v.body.medicines[0].quantity, '30ml');
+  assert.equal(v.body.medicines[0].night, '2 Drops');
+  assert.equal(v.body.medicines[1].morning, '2 Drops');
+  assert.equal(v.body.medicines[1].noon, null);
+  const up = await request(app).patch(`/api/patients/${pA.id}/visits/${v.body.id}`).set(...auth(A.token)).send({ medicines: [{ name: 'Cactus Grand 30', quantity: '60ml', noon: '3 Drops' }] });
+  assert.equal(up.body.medicines[0].noon, '3 Drops');
+  const lh = await request(app).patch(`/api/clinics/${A.clinic.id}`).set(...auth(A.token)).send({ letterhead: '**Dr. A. Kumar**, B.H.M.S.\nDirector' });
+  assert.equal(lh.status, 200);
+  const doc = await request(app).get(`/api/patients/${pA.id}/document`).set(...auth(A.token));
+  assert.equal(doc.body.clinic.letterhead, '**Dr. A. Kumar**, B.H.M.S.\nDirector');
+});

@@ -14,6 +14,12 @@ export const refresh = async (req, res) => {
   res.cookie('refresh_token', r.refreshToken, cookieOpts);
   res.json({ accessToken: r.accessToken, user: r.user });
 };
+export const updateProfile = async (req, res) => res.json(await auth.updateProfile(req.auth.userId, req.body));
+export const changePassword = async (req, res) => {
+  const r = await auth.changePassword(req.auth.userId, req.body);
+  res.cookie('refresh_token', r.refreshToken, cookieOpts);
+  res.json({ accessToken: r.accessToken, message: 'Password updated.' });
+};
 export const logout = async (req, res) => {
   await auth.logout(req.cookies.refresh_token);
   res.clearCookie('refresh_token', { ...cookieOpts, maxAge: undefined });

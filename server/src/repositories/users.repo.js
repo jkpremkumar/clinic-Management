@@ -21,6 +21,9 @@ export const create = async (db, { email, fullName, phone, passwordHash = null, 
 export const addMember = (db, { clinicId, userId, role }) =>
   db.query('INSERT INTO clinic_members(clinic_id,user_id,role) VALUES ($1,$2,$3)', [clinicId, userId, role]);
 
+export const setFullName = async (userId, fullName) =>
+  (await query('UPDATE users SET full_name=$2, updated_at=now() WHERE id=$1 RETURNING *', [userId, fullName])).rows[0];
+
 export const setPassword = (db, userId, hash) =>
   db.query('UPDATE users SET password_hash=$2, failed_logins=0, locked_until=NULL, updated_at=now() WHERE id=$1', [userId, hash]);
 

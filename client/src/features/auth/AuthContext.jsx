@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, setAccessToken } from '../../services/api.js';
 
 const AuthContext = createContext(null);
+// Every sign-in/out starts the AI assistant with an empty chat: forget any saved conversation ids.
+const forgetAiChats = () => Object.keys(sessionStorage).filter((k) => k.startsWith('ai_session_')).forEach((k) => sessionStorage.removeItem(k));
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
@@ -21,16 +23,21 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
+    forgetAiChats();
     setAccessToken(data.accessToken);
     setUser(data.user);
   }, []);
 
   const logout = useCallback(async () => {
     await api.post('/auth/logout').catch(() => {});
+    forgetAiChats();
     setAccessToken(null);
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, logout, isDoctor: user?.role === 'doctor' }), [user, loading, login, logout]);
+  const setUserName = useCallback((fullName) => setUser((u) => (u ? { ...u, fullName } : u)), []);
+  const setClinicName = useCallback((clinicName) => setUser((u) => (u ? { ...u, clinicName } : u)), []);
+
+  const value = useMemo(() => ({ user, loading, login, logout, setClinicName, setUserName, isDoctor: user?.role === 'doctor' }), [user, loading, login, logout, setClinicName, setUserName]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

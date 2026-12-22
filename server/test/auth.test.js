@@ -114,3 +114,50 @@ test('deactivated membership loses access immediately', async () => {
   await pool.query('UPDATE clinic_members SET is_active=false WHERE clinic_id=$1 AND role=$2', [clinic.id, 'receptionist']);
   assert.equal((await request(app).get('/api/clinics/current').set(...auth(rec.token))).status, 403);
 });
+
+test('settings: doctor can clear optional clinic fields; name stays required', async () => {
+  const admin = await superAdminToken();
+  const { token, clinic } = await createClinicWithDoctor(admin);
+  const url = `/api/clinics/${clinic.id}`;
+  await request(app).patch(url).set(...auth(token)).send({ phone: '12345', address: 'Street 1' });
+  const r = await request(app).patch(url).set(...auth(token)).send({ phone: '', email: '', address: '' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.phone, null); assert.equal(r.body.address, null);
+  assert.equal(r.body.name, clinic.name);
+  assert.equal((await request(app).patch(url).set(...auth(token)).send({ name: 'x' })).status, 400);
+  assert.equal((await request(app).patch(url).set(...auth(token)).send({ name: 'Sri Test Homeo' })).body.name, 'Sri Test Homeo');
+});
+
+test('change password: needs current password, enforces rules, signs other sessions out', async () => {
+  const admin = await superAdminToken();
+  const { email } = await createClinicWithDoctor(admin);
+  const login = (pw) => request(app).post('/api/auth/login').send({ email, password: pw });
+  const first = await login(PASSWORD);
+  assert.equal(first.status, 200);
+  const tok = first.body.accessToken;
+  const other = first.headers['set-cookie'];
+  const NEW = 'Brand-new-pass-99';
+  const bad = await request(app).post('/api/auth/change-password').set(...auth(tok)).send({ currentPassword: 'wrong-pass-123', newPassword: NEW });
+  assert.equal(bad.status, 400);
+  assert.equal((await request(app).post('/api/auth/change-password').set(...auth(tok)).send({ currentPassword: PASSWORD, newPassword: 'short1' })).status, 400);
+  assert.equal((await request(app).post('/api/auth/change-password').send({ currentPassword: PASSWORD, newPassword: NEW })).status, 401);
+  const ok = await request(app).post('/api/auth/change-password').set(...auth(tok)).send({ currentPassword: PASSWORD, newPassword: NEW });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.headers['set-cookie']);
+  assert.equal((await request(app).post('/api/auth/refresh').set('Cookie', other)).status, 401);   // old session revoked
+  assert.equal((await request(app).post('/api/auth/refresh').set('Cookie', ok.headers['set-cookie'])).status, 200);   // this device continues
+  assert.equal((await login(PASSWORD)).status, 401);
+  assert.equal((await login(NEW)).status, 200);
+});
+
+test('profile: user can edit own name only; validated; needs sign-in', async () => {
+  const admin = await superAdminToken();
+  const { token } = await createClinicWithDoctor(admin);
+  const r = await request(app).patch('/api/auth/me').set(...auth(token)).send({ fullName: '  Dr. New Name ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.fullName, 'Dr. New Name');
+  assert.equal((await request(app).get('/api/auth/me').set(...auth(token))).body.fullName, 'Dr. New Name');
+  assert.equal((await request(app).patch('/api/auth/me').set(...auth(token)).send({ fullName: 'x' })).status, 400);
+  assert.equal((await request(app).patch('/api/auth/me').set(...auth(token)).send({ fullName: 'Okay Name', role: 'worker' })).status, 400);   // no extra fields
+  assert.equal((await request(app).patch('/api/auth/me').send({ fullName: 'Okay Name' })).status, 401);
+});

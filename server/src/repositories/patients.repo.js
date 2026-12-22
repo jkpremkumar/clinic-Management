@@ -20,7 +20,12 @@ export async function insert(db, clinicId, userId, code, p) {
      p.address ?? null, p.reportedIssue, p.notes ?? null, p.status, userId])).rows[0];
 }
 
-export async function list(db, clinicId, { search, status, searchIssue = true, limit, offset }) {
+// "Document saved" = the latest case-history entry (visit) or free-text Word note for the patient.
+const DOC_AT = '(SELECT GREATEST((SELECT n.updated_at FROM patient_word_notes n WHERE n.patient_id = patients.id), (SELECT max(v.updated_at) FROM visits v WHERE v.patient_id = patients.id)))';
+const DOC_DAY = `(${DOC_AT} AT TIME ZONE 'Asia/Kolkata')::date`;
+
+// date: patients registered that day, plus (doctors only, withDocs) patients whose Word document was saved that day.
+export async function list(db, clinicId, { search, status, date, withDocs = false, searchIssue = true, limit, offset }) {
   const where = ['clinic_id = $1', 'deleted_at IS NULL'];
   const params = [clinicId];
   if (status) { params.push(status); where.push(`status = $${params.length}`); }
@@ -29,11 +34,18 @@ export async function list(db, clinicId, { search, status, searchIssue = true, l
     const n = params.length;
     where.push(`(full_name ILIKE $${n} OR patient_code ILIKE $${n} OR phone ILIKE $${n}${searchIssue ? ` OR reported_issue ILIKE $${n}` : ''})`);
   }
+  let order = 'registration_date DESC, created_at DESC';
+  if (date) {
+    params.push(date);
+    const n = params.length;
+    where.push(withDocs ? `(registration_date = $${n} OR ${DOC_DAY} = $${n})` : `registration_date = $${n}`);
+    if (withDocs) order = `(${DOC_DAY} = $${n}) DESC NULLS LAST, ${DOC_AT} DESC NULLS LAST, registration_date DESC, created_at DESC`;
+  }
   const w = where.join(' AND ');
   const total = (await db.query(`SELECT count(*)::int AS n FROM patients WHERE ${w}`, params)).rows[0].n;
   params.push(limit, offset);
   const rows = (await db.query(
-    `SELECT ${COLS} FROM patients WHERE ${w} ORDER BY registration_date DESC, created_at DESC
+    `SELECT ${COLS}${withDocs ? `, ${DOC_AT} AS document_saved_at` : ''} FROM patients WHERE ${w} ORDER BY ${order}
      LIMIT $${params.length - 1} OFFSET $${params.length}`, params)).rows;
   return { rows, total };
 }
@@ -58,3 +70,16 @@ export async function update(db, clinicId, id, changes) {
 export async function remove(db, clinicId, id) {
   return (await db.query('DELETE FROM patients WHERE clinic_id=$1 AND id=$2 RETURNING id, patient_code', [clinicId, id])).rows[0];
 }
+
+export const getWordNote = async (db, clinicId, patientId) =>
+  (await db.query(
+    `SELECT n.content, n.updated_at, u.full_name AS updated_by_name
+       FROM patient_word_notes n LEFT JOIN users u ON u.id = n.updated_by
+      WHERE n.clinic_id=$1 AND n.patient_id=$2`, [clinicId, patientId])).rows[0];
+
+export const saveWordNote = async (db, clinicId, patientId, userId, content) =>
+  (await db.query(
+    `INSERT INTO patient_word_notes(patient_id, clinic_id, content, updated_by, updated_at)
+     VALUES ($2,$1,$3,$4,now())
+     ON CONFLICT (patient_id) DO UPDATE SET content=EXCLUDED.content, updated_by=EXCLUDED.updated_by, updated_at=now()
+     RETURNING content, updated_at`, [clinicId, patientId, content, userId])).rows[0];

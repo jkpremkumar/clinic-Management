@@ -198,3 +198,16 @@ test('RAG: model reply of "not found" returns no sources; upstream failure is a 
   const bad = await ask(A.token, 'Tell me about Aconitum headache');
   assert.equal(bad.status, 502);
 });
+
+test('remedy names are read from the running page headers', async () => {
+  const { extractRemedy } = await import('../src/ai/remedy.js');
+  const rows = [
+    { page_start: 586, content: 'text DROSERA. 571 more' }, { page_start: 588, content: 'DROSERA. 573 text' },
+    { page_start: 590, content: 'DROSERA. 575 and DR0SERA noise' }, { page_start: 595, content: 'DULCAMARA. 2 text' },
+    { page_start: 12, content: 'PREFACE. 3 front matter' },
+  ];
+  assert.equal(extractRemedy(rows, 589), 'Drosera');
+  assert.equal(extractRemedy(rows, 12), null);                     // not a medicine
+  assert.equal(extractRemedy([{ page_start: 64, content: 'AMBRA GRISEA. 1' }], 66), 'Ambra Grisea');
+  assert.equal(extractRemedy([], 5), null);
+});

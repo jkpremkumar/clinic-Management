@@ -13,7 +13,7 @@ const people = [
 ];
 if (await users.findByEmail(people[0][0])) console.log('Demo clinic already exists');
 else {
-  const clinic = await clinics.create(pool, { name: 'ABC Homeopathy Clinic' });
+  const clinic = await clinics.create(pool, { name: 'Sri Shakthi Homeo' });
   const hash = await hashPassword(PASSWORD);
   for (const [email, fullName, role] of people) {
     const u = await users.create(pool, { email, fullName, passwordHash: hash });

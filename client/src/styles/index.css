@@ -29,3 +29,9 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: #4338ca
 .modal-backdrop { animation: modal-fade .16s ease-out }
 .modal-card { animation: modal-pop .2s ease-out }
 @media (prefers-reduced-motion: reduce) { .modal-backdrop, .modal-card { animation: none } }
+
+@page { size: A4; margin: 8mm; }
+@media print {
+  body { background: #fff !important; }
+  * { box-shadow: none !important; }
+}

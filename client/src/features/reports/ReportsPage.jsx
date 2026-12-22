@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Download, Plus, Search, UserCog, Users } from 'lucide-react';
+import { CheckCircle2, Download, Search, Users } from 'lucide-react';
 import { Card, CardTitle, Empty, formatDate } from '../../components/ui.jsx';
 import { errorMessage } from '../../services/api.js';
 import { downloadRegistrationsCsv, getMonthly, getRegistrations, getSummary } from './reportsApi.js';
@@ -84,8 +84,6 @@ export default function ReportsPage() {
 
       <section aria-label="Clinic summary metrics" className="mb-[18px] grid grid-cols-3 gap-3.5 max-md:grid-cols-1">
         <Kpi label="Total patients" value={summary?.totalPatients} hint="Patients registered in this clinic" icon={Users} />
-        <Kpi label="New patients this month" value={summary?.newThisMonth} hint="Based on registration dates" icon={Plus} />
-        <Kpi label="Staff members" value={summary?.activeStaff} hint="Active receptionists and workers" icon={UserCog} />
       </section>
 
       <section aria-label="Patient analytics" className="mb-[18px] grid grid-cols-[minmax(0,2fr)_minmax(230px,1fr)] gap-3.5 max-md:grid-cols-1">

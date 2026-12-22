@@ -5,6 +5,7 @@ import { Avatar, Button, Card, CardTitle, Empty, PageHead, StatusPill } from '..
 import { errorMessage } from '../../services/api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { listPatients } from './patientsApi.js';
+import { todayISO } from './visitsApi.js';
 import PatientFormModal from './PatientFormModal.jsx';
 import DeletePatientDialog from './DeletePatientDialog.jsx';
 
@@ -14,6 +15,7 @@ export default function PatientsPage() {
   const showIssue = user.role !== "worker";               // and never see the patient-reported issue
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [date, setDate] = useState('');   // '' = all dates
   const [state, setState] = useState({ loading: true, error: '', items: [], total: 0 });
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(null);
@@ -22,12 +24,12 @@ export default function PatientsPage() {
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
-      listPatients({ search: search || undefined, pageSize: 100 })
+      listPatients({ search: search || undefined, date: date || undefined, pageSize: 100 })
         .then((d) => !cancelled && setState({ loading: false, error: '', items: d.items, total: d.total }))
         .catch((e) => !cancelled && setState({ loading: false, error: errorMessage(e), items: [], total: 0 }));
     }, 250);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [search, refreshKey]);
+  }, [search, date, refreshKey]);
 
   const th = 'px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-[#98a49d] border-b border-line';
   const td = 'px-2 py-3.5 text-xs border-b border-[#f0f3f1]';
@@ -37,15 +39,22 @@ export default function PatientsPage() {
       <PageHead title="Patient Details" subtitle="Add patients, open their profiles and record the issue they report."
         right={canRegister && <Button onClick={() => setAdding(true)}><Plus size={14} /> Add patient</Button>} />
       <Card>
-        <CardTitle right={
+        <CardTitle right={<div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="inline-flex overflow-hidden rounded-lg border border-line bg-white text-xs font-semibold" role="group" aria-label="Filter by date">
+            <button type="button" onClick={() => setDate('')} className={`cursor-pointer px-3 py-2.5 ${!date ? 'bg-primary text-white' : 'text-ink hover:bg-lavender'}`}>All dates</button>
+            <button type="button" onClick={() => setDate(todayISO())} className={`cursor-pointer border-l border-line px-3 py-2.5 ${date === todayISO() ? 'bg-primary text-white' : 'text-ink hover:bg-lavender'}`}>Today</button>
+          </div>
+          <input type="date" aria-label="Choose a date" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)}
+            className="rounded-lg border border-line bg-white px-3 py-2 text-xs" />
           <input className="min-w-[220px] rounded-lg border border-line bg-white px-3 py-2.5 text-xs max-sm:min-w-0 max-sm:flex-1"
-            placeholder={showIssue ? "Search name, ID, phone or issue..." : "Search name, ID or phone..."} aria-label="Search patients" value={search} onChange={(e) => setSearch(e.target.value)} />}>
+            placeholder={showIssue ? "Search name, ID, phone or issue..." : "Search name, ID or phone..."} aria-label="Search patients" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>}>
           All patients <span className="font-normal text-muted">({state.total})</span>
         </CardTitle>
 
         {state.loading ? <Empty title="Loading patients…" />
           : state.error ? <Empty title="Could not load patients">{state.error}</Empty>
-          : !state.items.length ? <Empty title="No patients found">{search ? 'Try a different search.' : 'Add a patient to get started.'}</Empty>
+          : !state.items.length ? <Empty title="No patients found">{date ? 'No patients were registered or had a document saved on this date.' : search ? 'Try a different search.' : 'Add a patient to get started.'}</Empty>
           : (
             <div className="overflow-auto">
               <table className="w-full min-w-[640px] border-collapse">
@@ -71,6 +80,7 @@ export default function PatientsPage() {
                             className="flex h-[42px] w-[42px] cursor-pointer flex-col items-center justify-center rounded-lg border border-[#ffd4d0] bg-[#fff1f0] text-red-700 hover:bg-[#ffe3e0]">
                             <Trash2 size={14} /><small className="text-[8px] leading-[10px]">Delete</small>
                           </button>
+                          {p.documentSavedAt && <span className="text-[10px] leading-tight text-[#18794e]">Doc saved<br />{new Date(p.documentSavedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
                         </div></td>}
                     </tr>
                   ))}

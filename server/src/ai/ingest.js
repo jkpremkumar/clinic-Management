@@ -1,5 +1,5 @@
 // Platform-owner CLI (not reachable by doctors/staff):
-//   npm run ai:ingest -w server -- --clinic "ABC Homeopathy Clinic" --file "C:/path/book.pdf" [--name "Display name"]
+//   npm run ai:ingest -w server -- --clinic "Sri Shakthi Homeo" --file "C:/path/book.pdf" [--name "Display name"]
 // Re-running with the same file is a no-op (or finishes missing embeddings). A different file becomes
 // version N+1 and replaces the active document only after it is fully processed.
 import path from 'node:path';

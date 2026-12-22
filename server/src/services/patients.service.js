@@ -17,7 +17,7 @@ function present(row, role) {
     status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
   };
   const withIssue = can(role, 'patient:read_issue') ? { ...base, reportedIssue: row.reported_issue } : base;   // workers never get the issue
-  return can(role, 'patient:read_medical') ? { ...withIssue, notes: row.notes } : withIssue;
+  return can(role, 'patient:read_medical') ? { ...withIssue, notes: row.notes, documentSavedAt: row.document_saved_at ?? null } : withIssue;
 }
 
 const RECEPTION_EDITABLE = new Set(['fullName', 'age', 'dateOfBirth', 'gender', 'phone', 'address']);
@@ -35,7 +35,7 @@ export async function create(auth, input, ip) {
 
 export async function list(auth, q) {
   const { rows, total } = await withClinic(auth.clinicId, (db) =>
-    repo.list(db, auth.clinicId, { search: q.search, status: q.status, searchIssue: can(auth.role, 'patient:read_issue'), limit: q.pageSize, offset: (q.page - 1) * q.pageSize }));
+    repo.list(db, auth.clinicId, { search: q.search, status: q.status, date: q.date, withDocs: can(auth.role, 'patient:read_medical'), searchIssue: can(auth.role, 'patient:read_issue'), limit: q.pageSize, offset: (q.page - 1) * q.pageSize }));
   return { items: rows.map((r) => present(r, auth.role)), total, page: q.page, pageSize: q.pageSize };
 }
 
@@ -63,7 +63,7 @@ export async function document(auth, id, ip) {
   await audit.log({ clinicId: auth.clinicId, userId: auth.userId, action: 'patient.view_document', entity: 'patient', entityId: id, ip });
   return {
     generatedAt: new Date().toISOString(),
-    clinic: { name: clinic.name, phone: clinic.phone, email: clinic.email, address: clinic.address },
+    clinic: { name: clinic.name, phone: clinic.phone, email: clinic.email, address: clinic.address, letterhead: clinic.letterhead },
     patient,
     visits: visitList,   // latest first
   };
@@ -75,4 +75,21 @@ export async function remove(auth, id, ip) {
   // The audit trail keeps only the id/code (no medical content) so deletions stay accountable.
   await audit.log({ clinicId: auth.clinicId, userId: auth.userId, action: 'patient.delete', entity: 'patient', entityId: id,
     metadata: { patientCode: row.patient_code }, ip });
+}
+
+// Doctor-only free-form Word document. Content is never written to logs or the audit trail.
+export async function getWordNote(auth, id) {
+  const patient = await get(auth, id);
+  const note = await withClinic(auth.clinicId, (db) => repo.getWordNote(db, auth.clinicId, id));
+  return {
+    patient: { id: patient.id, fullName: patient.fullName, patientCode: patient.patientCode },
+    content: note?.content ?? '', updatedAt: note?.updated_at ?? null, updatedBy: note?.updated_by_name ?? null,
+  };
+}
+
+export async function saveWordNote(auth, id, content, ip) {
+  await get(auth, id);   // 404 if the patient is not in this clinic
+  const row = await withClinic(auth.clinicId, (db) => repo.saveWordNote(db, auth.clinicId, id, auth.userId, content));
+  await audit.log({ clinicId: auth.clinicId, userId: auth.userId, action: 'patient.word_note_save', entity: 'patient', entityId: id, ip });
+  return { content: row.content, updatedAt: row.updated_at };
 }

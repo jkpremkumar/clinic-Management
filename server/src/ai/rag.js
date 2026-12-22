@@ -1,6 +1,7 @@
 import { chat, aiConfigured } from './openai.js';
+import { remedyName } from './remedy.js';
 import { NOT_FOUND, systemPrompt, userPrompt, condensePrompt } from './prompt.js';
-import { retrieve, rawWords } from './retrieval.js';
+import { retrieve, rawWords, coverage } from './retrieval.js';
 
 const pagesLabel = (c) => (c.pageStart === c.pageEnd ? `${c.pageStart}` : `${c.pageStart}-${c.pageEnd}`);
 
@@ -49,13 +50,18 @@ export async function answerQuestion(db, { clinicId, doc, hasEmbeddings, questio
 
   const { chunks, mode } = await retrieve(db, { clinicId, documentId: doc.id, query, hasEmbeddings: hasEmbeddings && llm });
   if (!chunks.length) return { content: NOT_FOUND, sources: [], mode: llm ? mode : 'keyword' };
+  // Label each passage with the medicine whose page headers surround it (e.g. "Drosera").
+  for (const c of chunks) c.remedy = await remedyName(db, clinicId, doc.id, c.pageStart);
 
   if (!llm) {
-    const top = chunks.slice(0, 2);
-    const points = top.map((c) => bestSentences(c.content, query, 420)).filter(Boolean);
-    const topic = rawWords(query).join(' ') || 'this topic';
+    // Show a passage only if the sentences picked from it themselves contain every key term of the question.
+    const keys = rawWords(query);
+    const good = chunks.slice(0, 4).map((c) => ({ c, t: bestSentences(c.content, query, 420) })).filter(({ t }) => t && coverage(query, t, keys) === 1).slice(0, 2);
+    if (!good.length) return { content: NOT_FOUND, sources: [], mode: 'keyword' };
+    const top = good.map((g) => g.c);
+    const points = good.map(({ c, t }) => (c.remedy ? `**${c.remedy}:** ${t}` : t));
     return {
-      content: `AI summaries are not switched on yet, so this is the closest text in the reference document for "${topic}":\n\n${points.map((p) => `- ${p}`).join('\n')}`,
+      content: points.map((p) => `- ${p}`).join('\n'),
       sources: toSources(doc.name, top), mode: 'keyword',
     };
   }

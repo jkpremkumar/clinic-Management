@@ -2,7 +2,7 @@
 function inline(text) {
   return text.split(/(\*\*[^*]+\*\*|\[pp?\.\s*[\d,\s\-–]+\])/gi).map((part, i) => {
     if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
-    if (/^\[pp?\./i.test(part)) return <span key={i} className="mx-0.5 rounded bg-lavender-2 px-1 py-px text-[9px] font-semibold text-primary">{part.slice(1, -1)}</span>;
+    if (/^\[pp?\./i.test(part)) return <span key={i} className="mx-0.5 rounded bg-lavender-2 px-1 py-px text-[11px] font-semibold text-primary">{part.slice(1, -1)}</span>;
     return part;
   });
 }

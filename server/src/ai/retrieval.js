@@ -2,7 +2,7 @@ import { env } from '../config/env.js';
 import * as repo from '../repositories/ai.repo.js';
 import { embed } from './openai.js';
 
-const STOP = new Set('a an the of and or to in on for with is are was were be been what which who how does do did about from by as at this that these those it its can could would should tell me please explain describe give list summarise summarize use uses used usage case cases indication indications indicated work works good help helps find where there any some info information topic mention mentioned say says'.split(' '));
+const STOP = new Set('a an the of and or to in on for with is are was were be been what which who how does do did about from by as at this that these those it its can could would should tell me please explain describe give list summarise summarize use uses used usage case cases indication indications indicated work works good help helps find where there any some info information topic mention mentioned say says patient patients problem problems issue issues trouble suggest suggests suggested suggestion suggestions advise advice recommend recommended recommendation medicine medicines remedy remedies treatment treat best want need needs know much many get got take taking'.split(' '));
 const RRF_K = 60;
 
 // Per-process cache of decoded vectors, keyed by document id (a replaced PDF gets a new id).
@@ -84,9 +84,11 @@ export async function retrieve(db, { clinicId, documentId, query, hasEmbeddings,
     const freq = await Promise.all(words.map((w) => repo.termFrequency(db, clinicId, documentId, w)));
     const known = words.filter((_, i) => freq[i] > 0);                       // words that exist in the book at all
     const distinctive = words.filter((_, i) => freq[i] > 0 && freq[i] / total <= 0.03);
+    // Only answer when certain: if ANY key word of the question never occurs in the book, it is not about this book.
+    if (!words.length || known.length < words.length) ranked = [];
     ranked = ranked
       .filter((c) => !distinctive.length || coverage(query, c.content, distinctive) === 1)
-      .map((c) => ({ ...c, cov: coverage(query, c.content, known.length ? known : words) })).filter((c) => c.cov >= 0.6)
+      .map((c) => ({ ...c, cov: coverage(query, c.content, known.length ? known : words) })).filter((c) => c.cov === 1)
       .sort((a, b) => b.cov - a.cov || (b.keywordRank ?? 0) - (a.keywordRank ?? 0));
   }
   return { chunks: ranked.slice(0, topK), mode };

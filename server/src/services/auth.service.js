@@ -60,6 +60,25 @@ export async function refresh(refreshToken) {
   return { ...(await issueSession(user)), user: await profile(user) };
 }
 
+// Signed-in user changes their own password. Every other session is signed out; this device gets a fresh one.
+export async function changePassword(userId, { currentPassword, newPassword }) {
+  const user = await users.findById(userId);
+  if (!user?.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash)))
+    throw new HttpError(400, 'Current password is incorrect');   // 400, not 401, so the client does not treat it as an expired session
+  if (currentPassword === newPassword) throw new HttpError(400, 'Choose a password different from the current one');
+  await users.setPassword(pool, userId, await hashPassword(newPassword));
+  await tokens.revokeAllRefresh(userId);
+  await audit.log({ userId, action: 'auth.password_changed' });
+  return issueSession(user);
+}
+
+// A signed-in user edits their own display name only.
+export async function updateProfile(userId, { fullName }) {
+  const user = await users.setFullName(userId, fullName);
+  await audit.log({ userId, action: 'auth.profile_updated', metadata: { fields: ['fullName'] } });
+  return profile(user);
+}
+
 export async function logout(refreshToken) {
   if (refreshToken) await tokens.consumeRefresh(hashToken(refreshToken));
 }
