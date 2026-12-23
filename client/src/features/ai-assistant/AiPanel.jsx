@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Send, Sparkles, X } from 'lucide-react';
+import { BookOpen, Plus, Send, Sparkles, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { errorMessage } from '../../services/api.js';
 import { useAiPanel } from './AiPanelContext.jsx';
 import { getAiStatus, getSessionMessages, sendChat } from './aiApi.js';
 import MessageText from './MessageText.jsx';
+import ReferenceBooks from './ReferenceBooks.jsx';
 
-const GREETING = "Hello Doctor! I am your Homeopathy Reference Assistant. Ask me questions about the clinic's approved reference document.";
+const GREETING = "Hello Doctor! I am your Homeopathy Reference Assistant. Ask me questions about the reference books your clinic has uploaded.";
 const QUICK = [
   ['What does the document explain?', 'What does the reference document explain about homeopathy?'],
   ['Summarise main principles', 'Summarise the main principles in the reference document.'],
@@ -34,6 +35,8 @@ export default function AiPanel() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState(null);
+  const [view, setView] = useState('chat');            // 'chat' | 'books'
+  const refreshStatus = useCallback(() => getAiStatus().then(setStatus).catch(() => {}), []);
   const endRef = useRef(null);
   const inputRef = useRef(null);
   const loaded = useRef(false);
@@ -77,16 +80,24 @@ export default function AiPanel() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          <button onClick={() => setView(view === 'books' ? 'chat' : 'books')} aria-label="Reference books" title="Reference books" className={`grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-lg border border-line text-primary hover:bg-lavender ${view === 'books' ? 'bg-lavender' : 'bg-white'}`}><BookOpen size={15} /></button>
           <button onClick={newChat} className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-2 py-1.5 text-[12px] font-semibold text-primary hover:bg-lavender"><Plus size={11} /> New chat</button>
           <button onClick={close} aria-label="Close AI Assistant" className="grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-lg border border-line bg-white text-ink hover:bg-lavender"><X size={16} /></button>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-gradient-to-b from-[#fdfbff] to-white px-3 py-3.5" aria-live="polite">
+      {view === 'books' && <ReferenceBooks onBack={() => { setView('chat'); setTimeout(() => inputRef.current?.focus(), 0); }} onChanged={refreshStatus} />}
+      <div hidden={view === 'books'} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-gradient-to-b from-[#fdfbff] to-white px-3 py-3.5" aria-live="polite">
         <div className="flex items-end gap-2">
           <div className="mb-1 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-lavender-2 text-primary"><Sparkles size={12} /></div>
           <div className="max-w-[88%] rounded-[4px_11px_11px_11px] border border-[#e4e0f3] bg-lavender px-3 py-2.5 text-[14px] leading-relaxed">{GREETING}</div>
         </div>
+        {status && !status.ready && (
+          <div className="ml-[30px] max-w-[88%] rounded-[10px] border border-dashed border-[#d6d1ee] bg-white px-3 py-3 text-[13px] leading-snug">
+            <b>No reference book yet.</b> Upload your first PDF to start asking questions.
+            <button onClick={() => setView('books')} className="mt-2 flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-primary px-3 py-2 text-[13px] font-semibold text-white"><BookOpen size={13} /> Add reference book</button>
+          </div>
+        )}
         {!messages.length && (
           <div className="ml-[30px] flex flex-wrap gap-1.5">
             {QUICK.map(([label, q]) => <button key={label} onClick={() => send(q)} disabled={sending} className="cursor-pointer rounded-full border border-[#dcd8ee] bg-white px-2 py-1.5 text-[11px] text-[#4a3f9e] hover:bg-lavender">{label}</button>)}
@@ -95,17 +106,17 @@ export default function AiPanel() {
         {messages.map((m) => <Bubble key={m.id} m={m} />)}
         {sending && (
           <div className="flex items-end gap-2"><div className="mb-1 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-lavender-2 text-primary"><Sparkles size={12} /></div>
-            <div className="rounded-[4px_11px_11px_11px] border border-[#e4e0f3] bg-lavender px-3 py-2.5 text-[14px] text-muted">Searching the reference document…</div></div>
+            <div className="rounded-[4px_11px_11px_11px] border border-[#e4e0f3] bg-lavender px-3 py-2.5 text-[14px] text-muted">Searching your reference books…</div></div>
         )}
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[14px] text-red-700">{error}</p>}
         <div ref={endRef} />
       </div>
 
-      <footer className="border-t border-line bg-white px-2.5 pb-2 pt-2.5">
+      <footer hidden={view === 'books'} className="border-t border-line bg-white px-2.5 pb-2 pt-2.5">
         <div className="flex items-end gap-1.5 rounded-[10px] border border-line p-1.5">
           <textarea ref={inputRef} rows={1} value={input} maxLength={2000} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder="Ask a question about the reference document..." aria-label="Your question"
+            placeholder="Ask a question about your reference books..." aria-label="Your question"
             className="max-h-[130px] min-h-[38px] flex-1 resize-none border-0 bg-transparent p-[7px] text-[14px] outline-none focus:!shadow-none" />
           <button onClick={() => send()} disabled={sending || !input.trim()} aria-label="Send message"
             className="grid h-[33px] w-[33px] cursor-pointer place-items-center rounded-lg border-0 bg-primary text-white hover:bg-primary-container disabled:opacity-50"><Send size={14} /></button>

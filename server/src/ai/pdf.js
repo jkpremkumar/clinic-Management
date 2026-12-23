@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import crypto from 'node:crypto';
 
-export async function readPdf(file) {
-  const buf = await readFile(file);
+export const readPdf = async (file) => readPdfBuffer(await readFile(file));
+
+export async function readPdfBuffer(buf) {
   const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const pdf = await getDocument({ data: new Uint8Array(buf), useSystemFonts: true, verbosity: 0 }).promise;

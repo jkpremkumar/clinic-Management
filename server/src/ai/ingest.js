@@ -1,7 +1,7 @@
 // Platform-owner CLI (not reachable by doctors/staff):
 //   npm run ai:ingest -w server -- --clinic "Sri Shakthi Homeo" --file "C:/path/book.pdf" [--name "Display name"]
 // Re-running with the same file is a no-op (or finishes missing embeddings). A different file becomes
-// version N+1 and replaces the active document only after it is fully processed.
+// version N+1 and is switched on only after it is fully processed (other books stay on).
 import path from 'node:path';
 import { pool, withClinic } from '../database/pool.js';
 import { env } from '../config/env.js';
@@ -66,10 +66,9 @@ else {
   console.log();
 }
 
-// Activate (atomic swap): the previous version stays until the new one is complete.
+// Switch the finished book on; the clinic's other books are left as they are.
 await withClinic(clinic.id, async (db) => {
-  await db.query('UPDATE reference_documents SET is_active=false WHERE clinic_id=$1 AND id<>$2', [clinic.id, doc.id]);
   await db.query(`UPDATE reference_documents SET is_active=true, status='ready' WHERE id=$1`, [doc.id]);
 });
-console.log(`Done. "${name}" is the active reference document for ${clinic.name}.`);
+console.log(`Done. "${name}" is now one of the reference books for ${clinic.name}.`);
 await pool.end();

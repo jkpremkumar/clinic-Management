@@ -8,6 +8,7 @@ import { fuse, coverage } from '../src/ai/retrieval.js';
 import { citedChunks } from '../src/ai/rag.js';
 import { clearVectorCache } from '../src/ai/retrieval.js';
 import { NOT_FOUND } from '../src/ai/prompt.js';
+import { MAX_BOOKS } from '../src/ai/books.js';
 import { app, superAdminToken, createClinicWithDoctor, addMember, uid } from '../test-utils/helpers.js';
 
 after(() => pool.end());
@@ -94,7 +95,7 @@ test('clinic without a reference document says so', async () => {
   assert.equal((await request(app).get('/api/ai/status').set(...auth(A.token))).body.ready, false);
   const r = await ask(A.token, 'What is Aconitum?');
   assert.equal(r.status, 200);
-  assert.match(r.body.message.content, /No reference document/);
+  assert.match(r.body.message.content, /No reference book/);
 });
 
 test('keyword mode: finds the right page, and refuses off-topic questions', async () => {
@@ -124,8 +125,6 @@ test('sessions: history is saved and a session is private to its doctor and clin
   assert.equal((await request(app).get(`/api/ai/sessions/${sid}/messages`).set(...auth(B.token))).status, 404);
   assert.equal((await ask(B.token, 'continue', sid)).status, 404);
   assert.equal((await request(app).get('/api/ai/sessions').set(...auth(B.token))).body.length, 0);
-  // and another doctor in the same clinic cannot either
-  await pool.query(`UPDATE clinic_members SET role='doctor' WHERE user_id=(SELECT id FROM users WHERE email=$1)`, [(await addMember(A.clinic.id, 'receptionist')).email]);
 });
 
 test('CLINIC ISOLATION: clinic B never retrieves clinic A\'s reference document', async () => {
@@ -133,20 +132,16 @@ test('CLINIC ISOLATION: clinic B never retrieves clinic A\'s reference document'
   await addDoc(A.clinic.id, PAGES);
   assert.equal((await request(app).get('/api/ai/status').set(...auth(B.token))).body.ready, false);
   const r = await ask(B.token, 'Tell me about Aconitum headache');
-  assert.match(r.body.message.content, /No reference document/);
+  assert.match(r.body.message.content, /No reference book/);
   assert.deepEqual(r.body.message.sources, []);
 });
 
-test('one active document per clinic and no duplicate ingestion (database constraints)', async () => {
+test('several books per clinic; the same file cannot be stored twice (database constraint)', async () => {
   const { A } = await setup();
   await addDoc(A.clinic.id, PAGES);
-  await assert.rejects(withClinic(A.clinic.id, (db) => db.query(
-    `INSERT INTO reference_documents(clinic_id,name,file_sha256,version,page_count,status,is_active) VALUES ($1,'x','z1',2,1,'ready',true)`, [A.clinic.id])));
-  await withClinic(A.clinic.id, async (db) => {                       // safe replacement: deactivate old, activate new
-    await db.query('UPDATE reference_documents SET is_active=false WHERE clinic_id=$1', [A.clinic.id]);
-    await db.query(`INSERT INTO reference_documents(clinic_id,name,file_sha256,version,page_count,status,is_active) VALUES ($1,'v2','z2',2,1,'ready',true)`, [A.clinic.id]);
-  });
-  assert.equal((await request(app).get('/api/ai/status').set(...auth(A.token))).body.document.name, 'v2');
+  await withClinic(A.clinic.id, (db) => db.query(
+    `INSERT INTO reference_documents(clinic_id,name,file_sha256,version,page_count,status,is_active) VALUES ($1,'v2','z2',2,1,'ready',true)`, [A.clinic.id]));
+  assert.equal((await request(app).get('/api/ai/status').set(...auth(A.token))).body.books, 2);
   await assert.rejects(withClinic(A.clinic.id, (db) => db.query(
     `INSERT INTO reference_documents(clinic_id,name,file_sha256,version,page_count) VALUES ($1,'dup','z2',3,1)`, [A.clinic.id])));
 });
@@ -210,4 +205,83 @@ test('remedy names are read from the running page headers', async () => {
   assert.equal(extractRemedy(rows, 12), null);                     // not a medicine
   assert.equal(extractRemedy([{ page_start: 64, content: 'AMBRA GRISEA. 1' }], 66), 'Ambra Grisea');
   assert.equal(extractRemedy([], 5), null);
+});
+
+// ---- clinics upload their own reference books ----
+function makePdf(pageTexts) {   // a minimal text PDF (the reader rebuilds the cross-reference table itself)
+  const objs = [];
+  const add = (s) => { objs.push(s); return objs.length; };
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const kids = [];
+  const pagesId = objs.length + 1 + pageTexts.length * 2;
+  for (const t of pageTexts) {
+    const stream = `BT /F1 12 Tf 40 700 Td (${t.replace(/[()\\]/g, '')}) Tj ET`;
+    const c = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 792] /Contents ${c} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> >>`));
+  }
+  const pages = add(`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`);
+  const cat = add(`<< /Type /Catalog /Pages ${pages} 0 R >>`);
+  let out = '%PDF-1.4\n';
+  objs.forEach((o, i) => { out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  return Buffer.from(`${out}trailer\n<< /Root ${cat} 0 R /Size ${objs.length + 1} >>\n%%EOF`, 'latin1');
+}
+const upload = (token, buf, name = 'book.pdf', type = 'application/pdf') =>
+  request(app).post(`/api/ai/documents?name=${encodeURIComponent(name)}`).set(...auth(token)).set('Content-Type', type).send(buf);
+const waitReady = async (token, id) => {
+  for (let i = 0; i < 40; i++) {
+    const b = (await request(app).get('/api/ai/documents').set(...auth(token))).body.find((x) => x.id === id);
+    if (b.status !== 'processing') return b;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error('book still processing');
+};
+const sentence = (w) => `${w} is discussed in this reference book. ${Array.from({ length: 30 }, (_, i) => `Padding sentence ${i} about nothing in particular.`).join(' ')}`;
+
+test('books: a doctor uploads a PDF, it is read, searched, switched off and deleted; other clinics never see it', async () => {
+  const { A, B } = await setup();
+  const pdf = makePdf([sentence('Zincum metallicum restlessness of the legs'), sentence('Kalium bichromicum stringy discharge')]);
+  const up = await upload(A.token, pdf, 'My Book.pdf');
+  assert.equal(up.status, 202);
+  assert.equal(up.body.status, 'processing');
+  const done = await waitReady(A.token, up.body.id);
+  assert.equal(done.status, 'ready', done.error);
+  assert.equal(done.pages, 2);
+  assert.equal(done.active, true);
+  const hit = await ask(A.token, 'Zincum metallicum restlessness');
+  assert.notEqual(hit.body.message.content, NOT_FOUND);
+  assert.equal(hit.body.message.sources[0].document, 'My Book.pdf');
+  assert.equal((await upload(A.token, pdf)).status, 409);                                       // same file twice
+  assert.equal((await request(app).get('/api/ai/documents').set(...auth(B.token))).body.length, 0);   // other clinic sees nothing
+  assert.equal((await request(app).patch(`/api/ai/documents/${up.body.id}`).set(...auth(B.token)).send({ active: false })).status, 404);
+  assert.equal((await request(app).delete(`/api/ai/documents/${up.body.id}`).set(...auth(B.token))).status, 404);
+  assert.equal((await ask(B.token, 'Zincum metallicum restlessness')).body.message.content.includes('No reference book'), true);
+  await request(app).patch(`/api/ai/documents/${up.body.id}`).set(...auth(A.token)).send({ active: false }).expect(200);
+  assert.equal((await ask(A.token, 'Zincum metallicum restlessness')).body.message.content.includes('No reference book'), true);
+  await request(app).delete(`/api/ai/documents/${up.body.id}`).set(...auth(A.token)).expect(204);
+  assert.equal((await request(app).get('/api/ai/documents').set(...auth(A.token))).body.length, 0);
+});
+
+test('books: several books are searched together; bad uploads are refused; non-doctors cannot upload', async () => {
+  const { A, recA } = await setup();
+  const a = await upload(A.token, makePdf([sentence('Zincum metallicum restlessness of the legs')]), 'One.pdf');
+  const b = await upload(A.token, makePdf([sentence('Kalium bichromicum stringy discharge')]), 'Two.pdf');
+  assert.equal((await waitReady(A.token, a.body.id)).status, 'ready');
+  assert.equal((await waitReady(A.token, b.body.id)).status, 'ready');
+  assert.equal((await request(app).get('/api/ai/status').set(...auth(A.token))).body.books, 2);
+  assert.equal((await ask(A.token, 'Kalium bichromicum stringy discharge')).body.message.sources[0].document, 'Two.pdf');
+  assert.equal((await ask(A.token, 'Zincum metallicum restlessness')).body.message.sources[0].document, 'One.pdf');
+  assert.equal((await upload(A.token, Buffer.from('this is not a pdf at all, just text '.repeat(10)))).status, 400);
+  assert.equal((await upload(A.token, makePdf(['x']), 'x.pdf', 'text/plain')).status, 400);
+  for (let i = 3; i <= MAX_BOOKS; i++) assert.equal((await upload(A.token, makePdf([sentence(`Extra book ${i}`)]), `B${i}.pdf`)).status, 202);
+  const over = await upload(A.token, makePdf([sentence('Natrum muriaticum')]), 'Over.pdf');      // limit: MAX_BOOKS per clinic
+  assert.equal(over.status, 400);
+  assert.match(over.body.error, new RegExp(`up to ${MAX_BOOKS} books`));
+  await request(app).delete(`/api/ai/documents/${b.body.id}`).set(...auth(A.token)).expect(204);   // a freed slot can be reused
+  const empty = await upload(A.token, makePdf(['.', '.']), 'Empty.pdf');
+  const e = await waitReady(A.token, empty.body.id);
+  assert.equal(e.status, 'failed');
+  assert.match(e.error, /no readable text/);
+  const recep = recA;
+  assert.equal((await upload(recep.token, makePdf([sentence('Anything')]))).status, 403);
+  assert.equal((await request(app).get('/api/ai/documents').set(...auth(recep.token))).status, 403);
 });

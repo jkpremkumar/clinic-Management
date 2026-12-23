@@ -161,3 +161,15 @@ test('profile: user can edit own name only; validated; needs sign-in', async () 
   assert.equal((await request(app).patch('/api/auth/me').set(...auth(token)).send({ fullName: 'Okay Name', role: 'worker' })).status, 400);   // no extra fields
   assert.equal((await request(app).patch('/api/auth/me').send({ fullName: 'Okay Name' })).status, 401);
 });
+
+test('seat limits: one doctor and at most two staff logins per clinic; a freed seat can be reused', async () => {
+  const admin = await superAdminToken();
+  const { clinic } = await createClinicWithDoctor(admin, 'Seats');
+  const a = await addMember(clinic.id, 'receptionist');
+  await addMember(clinic.id, 'worker');
+  await assert.rejects(addMember(clinic.id, 'worker'), /at most 2 staff/);
+  await assert.rejects(addMember(clinic.id, 'doctor'), /one_active_doctor_per_clinic|duplicate key/);
+  await pool.query(`UPDATE clinic_members SET is_active=false WHERE clinic_id=$1 AND role='receptionist'`, [clinic.id]);
+  assert.ok((await addMember(clinic.id, 'receptionist')).token);                       // seat freed, new person fits
+  assert.ok(a.email);
+});

@@ -1,28 +1,38 @@
 // All functions take a clinic-scoped transaction client (withClinic) plus clinicId.
-export const activeDocument = async (db, clinicId) =>
+// Every book of the clinic that is switched on and fully processed.
+export const activeDocuments = async (db, clinicId) =>
   (await db.query(`SELECT id, name, version, page_count, created_at FROM reference_documents
-                    WHERE clinic_id=$1 AND is_active AND status='ready'`, [clinicId])).rows[0];
+                    WHERE clinic_id=$1 AND is_active AND status='ready' ORDER BY created_at`, [clinicId])).rows;
 
-export const chunkStats = async (db, clinicId, documentId) =>
+export const listDocuments = async (db, clinicId) => {
+  // A run that never finished (server restarted mid-way) is shown as failed instead of "processing" forever.
+  await db.query(`UPDATE reference_documents SET status='failed', error='Processing was interrupted. Please upload the file again.'
+                   WHERE clinic_id=$1 AND status='processing' AND created_at < now() - interval '30 minutes'`, [clinicId]);
+  return (await db.query(`SELECT id, name, page_count, status, error, is_active, unreadable_pages, size_bytes, created_at
+                            FROM reference_documents WHERE clinic_id=$1 ORDER BY created_at DESC`, [clinicId])).rows;
+};
+
+// documentIds: array of reference_documents ids
+export const chunkStats = async (db, clinicId, documentIds) =>
   (await db.query(`SELECT count(*)::int AS chunks, count(e.chunk_id)::int AS embedded
                      FROM document_chunks c LEFT JOIN document_embeddings e ON e.chunk_id = c.id
-                    WHERE c.clinic_id=$1 AND c.document_id=$2`, [clinicId, documentId])).rows[0];
+                    WHERE c.clinic_id=$1 AND c.document_id = ANY($2::uuid[])`, [clinicId, documentIds])).rows[0];
 
-export const ftsSearch = async (db, clinicId, documentId, query, limit) =>
+export const ftsSearch = async (db, clinicId, documentIds, query, limit) =>
   (await db.query(
-    `SELECT c.id, c.page_start, c.page_end, c.content, ts_rank_cd(c.tsv, q) AS rank
+    `SELECT c.id, c.document_id, c.page_start, c.page_end, c.content, ts_rank_cd(c.tsv, q) AS rank
        FROM document_chunks c, websearch_to_tsquery('english', $3) q
-      WHERE c.clinic_id=$1 AND c.document_id=$2 AND c.tsv @@ q
-      ORDER BY rank DESC LIMIT $4`, [clinicId, documentId, query, limit])).rows;
+      WHERE c.clinic_id=$1 AND c.document_id = ANY($2::uuid[]) AND c.tsv @@ q
+      ORDER BY rank DESC LIMIT $4`, [clinicId, documentIds, query, limit])).rows;
 
 // OR-style fallback: any of the terms (websearch is AND by default and can be too strict).
-export const ftsAnySearch = async (db, clinicId, documentId, terms, limit) => {
+export const ftsAnySearch = async (db, clinicId, documentIds, terms, limit) => {
   if (!terms.length) return [];
   return (await db.query(
-    `SELECT c.id, c.page_start, c.page_end, c.content, ts_rank_cd(c.tsv, q) AS rank
+    `SELECT c.id, c.document_id, c.page_start, c.page_end, c.content, ts_rank_cd(c.tsv, q) AS rank
        FROM document_chunks c, to_tsquery('english', $3) q
-      WHERE c.clinic_id=$1 AND c.document_id=$2 AND c.tsv @@ q
-      ORDER BY rank DESC LIMIT $4`, [clinicId, documentId, terms.join(' | '), limit])).rows;
+      WHERE c.clinic_id=$1 AND c.document_id = ANY($2::uuid[]) AND c.tsv @@ q
+      ORDER BY rank DESC LIMIT $4`, [clinicId, documentIds, terms.join(' | '), limit])).rows;
 };
 
 export const loadEmbeddings = async (db, clinicId, documentId) =>
@@ -56,8 +66,14 @@ export const messages = async (db, clinicId, sessionId, limit = 200) =>
        SELECT * FROM ai_chat_messages WHERE clinic_id=$1 AND session_id=$2 ORDER BY created_at DESC, id LIMIT $3) m
       ORDER BY created_at ASC`, [clinicId, sessionId, limit])).rows;
 
+// Every word (as stored by full-text search) in the given books, with how many passages contain it.
+export const vocabulary = async (db, clinicId, documentIds) =>
+  (await db.query(
+    `SELECT word, ndoc FROM ts_stat($q$SELECT tsv FROM document_chunks WHERE clinic_id = '$q$ || $1::text || $q$' AND document_id = ANY('$q$ || $2::text || $q$'::uuid[])$q$)
+      WHERE length(word) BETWEEN 3 AND 30 AND word ~ '^[a-z]+$'`, [clinicId, `{${documentIds.join(',')}}`])).rows;
+
 // How many passages contain this term (used to tell distinctive words from common ones).
-export const termFrequency = async (db, clinicId, documentId, word) =>
+export const termFrequency = async (db, clinicId, documentIds, word) =>
   (await db.query(
     `SELECT count(*)::int AS n FROM document_chunks c, plainto_tsquery('english', $3) q
-      WHERE c.clinic_id=$1 AND c.document_id=$2 AND c.tsv @@ q`, [clinicId, documentId, word])).rows[0].n;
+      WHERE c.clinic_id=$1 AND c.document_id = ANY($2::uuid[]) AND c.tsv @@ q`, [clinicId, documentIds, word])).rows[0].n;

@@ -10,12 +10,12 @@ const present = (m) => ({ id: m.id, role: m.role, content: m.content, sources: m
 
 export async function status(auth) {
   return withClinic(auth.clinicId, async (db) => {
-    const doc = await repo.activeDocument(db, auth.clinicId);
-    if (!doc) return { ready: false, aiConfigured: aiConfigured(), document: null };
-    const s = await repo.chunkStats(db, auth.clinicId, doc.id);
+    const docs = await repo.activeDocuments(db, auth.clinicId);
+    if (!docs.length) return { ready: false, aiConfigured: aiConfigured(), document: null, books: 0 };
+    const s = await repo.chunkStats(db, auth.clinicId, docs.map((d) => d.id));
     return {
-      ready: true, aiConfigured: aiConfigured(), semanticSearch: aiConfigured() && s.embedded > 0 && s.embedded === s.chunks,
-      document: { name: doc.name, pages: doc.page_count, version: doc.version },
+      ready: true, aiConfigured: aiConfigured(), semanticSearch: aiConfigured() && s.embedded > 0 && s.embedded === s.chunks, books: docs.length,
+      document: { name: docs.length === 1 ? docs[0].name : `${docs.length} books`, pages: docs.reduce((n, d) => n + d.page_count, 0), version: docs[0].version },
     };
   });
 }
@@ -23,7 +23,7 @@ export async function status(auth) {
 export async function chat(auth, { sessionId, message }, ip) {
   // 1. resolve/create the session and load history (own sessions only)
   const ctx = await withClinic(auth.clinicId, async (db) => {
-    const doc = await repo.activeDocument(db, auth.clinicId);
+    const docs = await repo.activeDocuments(db, auth.clinicId);
     let session;
     if (sessionId) {
       session = await repo.findSession(db, auth.clinicId, auth.userId, sessionId);
@@ -31,17 +31,17 @@ export async function chat(auth, { sessionId, message }, ip) {
     } else session = await repo.createSession(db, auth.clinicId, auth.userId, message.slice(0, 60));
     const history = (await repo.messages(db, auth.clinicId, session.id, 8)).map((m) => ({ role: m.role, content: m.content }));
     const userMsg = await repo.addMessage(db, auth.clinicId, session.id, 'user', message);
-    const stats = doc ? await repo.chunkStats(db, auth.clinicId, doc.id) : null;
-    return { doc, session, history, userMsg, hasEmbeddings: !!stats && stats.chunks > 0 && stats.embedded === stats.chunks };
+    const stats = docs.length ? await repo.chunkStats(db, auth.clinicId, docs.map((d) => d.id)) : null;
+    return { docs, session, history, userMsg, hasEmbeddings: !!stats && stats.chunks > 0 && stats.embedded === stats.chunks };
   });
 
   // 2. answer (retrieval + generation)
   let result;
-  if (!ctx.doc) {
-    result = { content: 'No reference document has been uploaded for this clinic yet. Ask the platform administrator to add one.', sources: [], mode: 'none' };
+  if (!ctx.docs.length) {
+    result = { content: 'No reference book has been uploaded for this clinic yet. Open Reference books (the book icon above) and upload a PDF to begin.', sources: [], mode: 'none' };
   } else {
     result = await withClinic(auth.clinicId, (db) => answerQuestion(db, {
-      clinicId: auth.clinicId, doc: ctx.doc, hasEmbeddings: ctx.hasEmbeddings, question: message, history: ctx.history,
+      clinicId: auth.clinicId, docs: ctx.docs, hasEmbeddings: ctx.hasEmbeddings, question: message, history: ctx.history,
     }));
   }
 

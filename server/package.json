@@ -10,7 +10,8 @@
     "test": "node --env-file=.env.test src/database/migrate.js && node --env-file=.env.test --test --test-concurrency=1",
     "seed:demo": "node --env-file=.env src/database/seed-demo.js",
     "ai:ingest": "node --env-file=.env src/ai/ingest.js",
-    "seed:admin": "node --env-file=.env src/database/seed-superadmin.js"
+    "seed:admin": "node --env-file=.env src/database/seed-superadmin.js",
+    "client:create": "node --env-file=.env src/database/create-client.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
