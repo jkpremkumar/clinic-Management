@@ -12,6 +12,7 @@ import patientRoutes from './routes/patients.routes.js';
 import aiRoutes from './routes/ai.routes.js';
 import visitRoutes from './routes/visits.routes.js';
 import reportRoutes from './routes/reports.routes.js';
+import demoRoutes from './routes/demo.routes.js';
 
 export function createApp() {
   const app = express();
@@ -29,13 +30,14 @@ export function createApp() {
   app.use('/api/patients', patientRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/reports', reportRoutes);
+  app.use('/api/demo', demoRoutes);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     const status = err.status ?? 500;
     if (status >= 500) logger.error('unhandled error', { message: err.message, stack: err.stack });
-    res.status(status).json({ error: status >= 500 && env.isProduction ? 'Internal server error' : err.message });
+    res.status(status).json({ error: status >= 500 && env.isProduction ? 'Internal server error' : err.message, ...(err.code ? { code: err.code } : {}) });
   });
   return app;
 }

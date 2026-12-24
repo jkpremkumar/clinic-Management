@@ -4,6 +4,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import Placeholder from './pages/Placeholder.jsx';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
 import LoginPage from './features/auth/LoginPage.jsx';
+import SignUpPage from './features/auth/SignUpPage.jsx';
 import ForgotPasswordPage from './features/auth/ForgotPasswordPage.jsx';
 import PatientsPage from './features/patients/PatientsPage.jsx';
 import PatientDetailPage from './features/patients/PatientDetailPage.jsx';
@@ -16,6 +17,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
+      <Route path="sign-up" element={<SignUpPage />} />
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
       <Route path="set-password" element={<SetPasswordPage />} />
 

@@ -23,3 +23,15 @@ export const updateClinicSchema = z.object({
 }).strict();
 export const updateProfileSchema = z.object({ fullName: z.string().trim().min(2, 'Enter your name').max(120) }).strict();
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: password }).strict();
+
+const opt = (n) => z.string().trim().max(n).optional().transform((v) => v || undefined);
+export const buyRequestSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your name').max(120),
+  phone: z.string().trim().regex(/^[+\d][\d\s-]{6,19}$/, 'Enter a valid mobile number'),
+  email: z.string().trim().email('Enter a valid email').max(200).toLowerCase(),
+  clinicName: opt(120), city: opt(80),
+  doctors: z.coerce.number().int().min(1).max(500).optional(),
+  message: opt(1000),
+}).strict();
+
+export const googleSchema = z.object({ token: z.string().min(20).max(8000) });

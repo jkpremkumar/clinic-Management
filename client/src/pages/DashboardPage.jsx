@@ -1,4 +1,5 @@
-import { Flower2, CalendarDays, Users } from 'lucide-react';
+import { CalendarDays, Users } from 'lucide-react';
+import Logo from '../components/Logo.jsx';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 
@@ -10,13 +11,12 @@ export default function DashboardPage() {
       <section className="mb-6 flex items-start justify-between gap-5">
         <div>
           <h1 className="m-0 text-[25px] font-bold tracking-tight">Welcome, {user.fullName} 👋</h1>
-          <p className="mt-2 text-muted">Your clinic workspace is ready. Choose a module from the sidebar to get started.</p>
         </div>
         <div className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-muted"><CalendarDays size={14} />{today}</div>
       </section>
       <section className="rounded-xl border border-line bg-white p-7 shadow-card">
         <div className="flex items-center gap-4">
-          <div className="grid h-[52px] w-[52px] place-items-center rounded-xl bg-primary-container text-white"><Flower2 size={26} /></div>
+          <Logo size={52} />
           <div>
             <h2 className="m-0 mb-1.5 text-[19px] font-bold">{user.clinicName}</h2>
             <p className="m-0 leading-relaxed text-muted">Patient records are available separately under <b>Patient Details</b> and are not displayed on this dashboard.</p>

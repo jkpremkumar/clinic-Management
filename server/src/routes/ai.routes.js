@@ -25,4 +25,5 @@ r.delete('/documents/:id', validateUuidParam(), asyncHandler(c.deleteBook));
 r.post('/chat', limiter, validate(chatSchema), asyncHandler(c.chat));
 r.get('/sessions', asyncHandler(c.sessions));
 r.get('/sessions/:id/messages', validateUuidParam(), asyncHandler(c.messages));
+r.delete('/sessions/:id', validateUuidParam(), asyncHandler(c.deleteSession));
 export default r;

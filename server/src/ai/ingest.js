@@ -7,7 +7,7 @@ import { pool, withClinic } from '../database/pool.js';
 import { env } from '../config/env.js';
 import { readPdf } from './pdf.js';
 import { chunkPages } from './chunker.js';
-import { embed, aiConfigured } from './openai.js';
+import { embed, aiConfigured, embeddingModel, embedBatchSize } from './openai.js';
 
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > -1 ? process.argv[i + 1] : undefined; };
 const clinicArg = arg('clinic'); const file = arg('file');
@@ -47,21 +47,22 @@ else {
   });
 }
 
-// Embeddings (needs OPENAI_API_KEY). Safe to re-run: only chunks without a vector are processed.
-if (!aiConfigured()) console.log('OPENAI_API_KEY not set: keyword search is ready; run again after adding the key to build semantic search.');
+// Embeddings (needs OPENAI_API_KEY or GEMINI_API_KEY). Safe to re-run: only chunks without a vector are processed.
+if (!aiConfigured()) console.log('No AI key set: keyword search is ready; run again after adding the key to build semantic search.');
 else {
   const todo = await withClinic(clinic.id, async (db) => (await db.query(
     `SELECT c.id, c.content FROM document_chunks c LEFT JOIN document_embeddings e ON e.chunk_id=c.id
       WHERE c.document_id=$1 AND e.chunk_id IS NULL ORDER BY c.chunk_index`, [doc.id])).rows);
-  console.log(`${todo.length} chunks to embed with ${env.embeddingModel}`);
-  for (let i = 0; i < todo.length; i += 64) {
-    const part = todo.slice(i, i + 64);
+  const model = embeddingModel(), size = embedBatchSize();
+  console.log(`${todo.length} chunks to embed with ${model}`);
+  for (let i = 0; i < todo.length; i += size) {
+    const part = todo.slice(i, i + size);
     const vecs = await embed(part.map((c) => c.content));
     await withClinic(clinic.id, (db) => db.query(
       `INSERT INTO document_embeddings(chunk_id, clinic_id, model, embedding)
        SELECT id, $1, $2, decode(hex, 'hex') FROM unnest($3::uuid[], $4::text[]) AS t(id, hex)`,
-      [clinic.id, env.embeddingModel, part.map((c) => c.id), vecs.map((v) => Buffer.from(v.buffer).toString('hex'))]));
-    process.stdout.write(`\r  embedded ${Math.min(i + 64, todo.length)}/${todo.length}`);
+      [clinic.id, model, part.map((c) => c.id), vecs.map((v) => Buffer.from(v.buffer).toString('hex'))]));
+    process.stdout.write(`\r  embedded ${Math.min(i + size, todo.length)}/${todo.length}`);
   }
   console.log();
 }

@@ -8,6 +8,8 @@ import { logger } from '../utils/logger.js';
 import * as users from '../repositories/users.repo.js';
 import * as tokens from '../repositories/tokens.repo.js';
 import * as audit from '../repositories/audit.repo.js';
+import * as demo from './demo.service.js';
+import { verifyClerkToken } from './clerk.js';
 
 const ACCESS_TTL = '15m';
 const REFRESH_DAYS = 7;
@@ -31,6 +33,7 @@ export async function profile(user) {
   return {
     id: user.id, email: user.email, fullName: user.full_name, isSuperAdmin: user.is_super_admin,
     role: m?.role ?? (user.is_super_admin ? 'super_admin' : null), clinicId: m?.clinic_id ?? null, clinicName: m?.clinic_name ?? null,
+    plan: m?.plan ?? null, demoExpiresAt: m?.demo_expires_at ?? null,
   };
 }
 
@@ -44,9 +47,10 @@ export async function login({ email, password }, ip) {
     await audit.log({ userId: user.id, action: 'auth.login_failed', ip });
     throw fail();
   }
-  if (!user.is_super_admin && !(await users.findMembership(user.id))) throw new HttpError(403, 'No active clinic membership');
-  await users.recordLoginSuccess(user.id);
   const m = await users.findMembership(user.id);
+  if (!user.is_super_admin && !m) throw new HttpError(403, 'No active clinic membership');
+  if (demo.demoExpired(m)) throw demo.expiredError();
+  await users.recordLoginSuccess(user.id);
   await audit.log({ clinicId: m?.clinic_id, userId: user.id, action: 'auth.login', ip });
   return { ...(await issueSession(user)), user: await profile(user) };
 }
@@ -57,7 +61,29 @@ export async function refresh(refreshToken) {
   if (!row) throw new HttpError(401, 'Invalid refresh token');
   const user = await users.findById(row.user_id);
   if (!user?.is_active) throw new HttpError(401, 'Account disabled');
+  if (demo.demoExpired(await users.findMembership(user.id))) throw demo.expiredError();
   return { ...(await issueSession(user)), user: await profile(user) };
+}
+
+/**
+ * "Continue with Google" (through Clerk). A person seen for the first time gets a free demo clinic;
+ * an existing Clinq user with the same verified Google email simply signs in.
+ */
+export async function loginWithClerk(clerkToken, ip) {
+  const g = await verifyClerkToken(clerkToken);
+  if (!g.email || !g.emailVerified) throw new HttpError(401, 'Your Google email address is not verified.');
+  let user = (await users.findByClerkId(g.clerkUserId)) ?? (await users.findByEmail(g.email));
+  let created = false;
+  if (user?.is_super_admin) throw new HttpError(403, 'Sign in to this account with email and password.');
+  if (!user) { user = await demo.createDemoAccount(g); created = true; }
+  if (!user.is_active) throw new HttpError(401, 'Account disabled');
+  if (!user.clerk_user_id) await users.linkClerk(user.id, g.clerkUserId);
+  const m = await users.findMembership(user.id);
+  if (!m) throw new HttpError(403, 'No active clinic membership');
+  if (demo.demoExpired(m)) throw demo.expiredError();
+  await users.recordLoginSuccess(user.id);
+  await audit.log({ clinicId: m.clinic_id, userId: user.id, action: created ? 'auth.demo_signup' : 'auth.login_google', ip });
+  return { ...(await issueSession(user)), user: await profile(user), created };
 }
 
 // Signed-in user changes their own password. Every other session is signed out; this device gets a fresh one.

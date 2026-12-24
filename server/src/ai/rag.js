@@ -1,4 +1,5 @@
 import { chat, aiConfigured } from './openai.js';
+import { notLatin, toEnglishQueryPrompt } from './language.js';
 import { remedyName } from './remedy.js';
 import { NOT_FOUND, systemPrompt, userPrompt, condensePrompt } from './prompt.js';
 import { retrieve, rawWords, coverage } from './retrieval.js';
@@ -13,6 +14,19 @@ function toSources(docs, chunks) {
     excerpt: c.content.slice(0, 320) + (c.content.length > 320 ? '…' : ''),
     score: c.score != null ? Math.round(c.score * 100) / 100 : null,
   }));
+}
+
+// Keeps a model answer short and clean: "- " bullets, at most 5 of them, and no medicine name repeated on
+// every bullet when the whole answer is about one medicine.
+export function tidyAnswer(text) {
+  let lines = text.split('\n').map((l) => l.replace(/^\s*[*•]\s+/, '- '));
+  let bullets = 0;
+  lines = lines.filter((l) => !l.startsWith('- ') || ++bullets <= 5);
+  // a heading line ("**Bryonia**:") left with no bullet under it is dropped
+  lines = lines.filter((l, i) => !/^\*\*[^*]+\*\*:?\s*$/.test(l.trim()) || (lines.slice(i + 1).find((x) => x.trim()) ?? '').startsWith('- '));
+  const names = lines.filter((l) => l.startsWith('- ')).map((l) => l.match(/^- \*\*([^*]+)\*\*:?\s*/)?.[1]);
+  if (names.length > 1 && names.every((n) => n && n === names[0])) lines = lines.map((l) => l.replace(/^- \*\*[^*]+\*\*:?\s*/, '- '));
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export const stripCitations = (t) => t.replace(/\s*\[pp?\.\s*[\d,\s\-–]+\]/gi, '').replace(/ +([.,;:])/g, '$1').trim();
@@ -108,42 +122,54 @@ export function clearAnswer(c, keys) {
 }
 
 /** db: clinic-scoped client; docs: the clinic's active books. Returns { content, sources, mode }. */
-export async function answerQuestion(db, { clinicId, docs, hasEmbeddings, question, history }) {
+export async function answerQuestion(db, { clinicId, docs, hasEmbeddings, question, history, answerLanguage = null }) {
   const llm = aiConfigured();
   let query = question;
   if (llm && history.length) {
     try { query = (await chat(condensePrompt(history.slice(-6), question), { temperature: 0, maxTokens: 80 })) || question; } catch { /* fall back */ }
   }
+  // A question typed in Tamil (or another Indian script): the books are English, so search in English.
+  if (llm && notLatin(query)) {
+    try { query = (await chat(toEnglishQueryPrompt(query), { temperature: 0, maxTokens: 60 })) || query; } catch { /* fall back */ }
+  }
 
-  const found = await retrieve(db, { clinicId, documentIds: docs.map((d) => d.id), query, hasEmbeddings: hasEmbeddings && llm });
+  const found = await retrieve(db, { clinicId, documentIds: docs.map((d) => d.id), query, hasEmbeddings: hasEmbeddings && llm, strict: !llm });
   const { chunks, mode } = found;
   query = found.query;   // spelling corrected
   if (!chunks.length) return { content: NOT_FOUND, sources: [], mode: llm ? mode : 'keyword' };
   // Label each passage with the medicine whose page headers surround it (e.g. "Drosera").
   for (const c of chunks) c.remedy = await remedyName(db, clinicId, c.documentId, c.pageStart);
 
-  if (!llm) {
-    // Only clean, on-topic sentences are shown; if none are clear enough, the assistant does not answer.
-    const keys = rawWords(query);
-    const good = chunks.slice(0, 8).map((c) => ({ c, t: clearAnswer(c, keys) })).filter(({ t }) => t);
-    const seen = new Set();   // the same sentence often sits in two overlapping passages: show it once
-    for (const g of good) { g.t = g.t.split(/(?<=[.!?…])\s+/).filter((x) => !seen.has(x) && seen.add(x)).join(' '); }
-    good.splice(0, good.length, ...good.filter(({ t }) => t).slice(0, 2));
-    if (!good.length) return { content: NOT_FOUND, sources: [], mode: 'keyword' };
-    const top = good.map((g) => g.c);
-    const points = good.map(({ c, t }) => (c.remedy ? `**${c.remedy}:** ${t}` : t));
-    return {
-      content: (/\b(not|never|no)\b/i.test(question) ? 'The reference book does mention this:\n' : isConfirmQuestion(question) ? 'Yes, the reference book mentions this:\n' : '') + points.map((p) => `- ${p}`).join('\n'),
-      sources: toSources(docs, top), mode: 'keyword',
-    };
-  }
+  if (!llm) return keywordAnswer(docs, chunks, query, question);
 
-  const raw = await chat([
-    { role: 'system', content: systemPrompt(docs.map((d) => d.name).join('", "')) },
-    ...history.slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) })),
-    { role: 'user', content: userPrompt(question, chunks) },
-  ]);
+  let raw;
+  try {
+    raw = await chat([
+      { role: 'system', content: systemPrompt(docs.map((d) => d.name).join('", "')) },
+      ...history.slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) })),
+      { role: 'user', content: userPrompt(question, chunks) + (answerLanguage ? `\n\nWrite the whole answer in ${answerLanguage}, keeping medicine names in English.` : '') },
+    ]);
+  } catch {
+    // AI model busy or out of free quota: answer from the book text alone rather than failing.
+    return keywordAnswer(docs, chunks, query, question);
+  }
   if (raw.includes(NOT_FOUND)) return { content: NOT_FOUND, sources: [], mode };
   // Page tags guide which sources to show; they are removed from the visible answer text.
-  return { content: stripCitations(raw), sources: toSources(docs, citedChunks(raw, chunks)), mode };
+  return { content: tidyAnswer(stripCitations(raw)), sources: toSources(docs, citedChunks(raw, chunks)), mode };
+}
+
+// Without an AI model: only clean, on-topic sentences are shown; if none are clear enough, the assistant does not answer.
+function keywordAnswer(docs, chunks, query, question) {
+  const keys = rawWords(query);
+  const good = chunks.slice(0, 8).map((c) => ({ c, t: clearAnswer(c, keys) })).filter(({ t }) => t);
+  const seen = new Set();   // the same sentence often sits in two overlapping passages: show it once
+  for (const g of good) { g.t = g.t.split(/(?<=[.!?…])\s+/).filter((x) => !seen.has(x) && seen.add(x)).join(' '); }
+  good.splice(0, good.length, ...good.filter(({ t }) => t).slice(0, 2));
+  if (!good.length) return { content: NOT_FOUND, sources: [], mode: 'keyword' };
+  const top = good.map((g) => g.c);
+  const points = good.map(({ c, t }) => (c.remedy ? `**${c.remedy}:** ${t}` : t));
+  return {
+    content: (/\b(not|never|no)\b/i.test(question) ? 'The reference book does mention this:\n' : isConfirmQuestion(question) ? 'Yes, the reference book mentions this:\n' : '') + points.map((p) => `- ${p}`).join('\n'),
+    sources: toSources(docs, top), mode: 'keyword',
+  };
 }

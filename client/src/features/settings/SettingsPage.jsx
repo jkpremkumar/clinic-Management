@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, Building2, Pencil } from 'lucide-react';
+import { Check, Building2, Pencil, UserRound } from 'lucide-react';
+import { letterheadLines, segments } from '../patients/certificate.js';
 import { Button, Card, CardTitle, PageHead } from '../../components/ui.jsx';
 import { errorMessage } from '../../services/api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -11,7 +12,7 @@ const ROLE = { doctor: 'Doctor', receptionist: 'Receptionist', worker: 'Worker',
 function Field({ label, hint, children, className = '' }) {
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label className="text-xs font-semibold text-[#3d3b4d]">{label}{hint && <span className="ml-1.5 font-normal text-muted">{hint}</span>}</label>
+      <label className="text-[13px] font-semibold text-ink">{label}{hint && <span className="ml-1.5 font-normal text-[#4a4662]">{hint}</span>}</label>
       {children}
     </div>
   );
@@ -19,7 +20,20 @@ function Field({ label, hint, children, className = '' }) {
 const Note = ({ ok, children }) => children ? (
   <p role="status" className={`m-0 rounded-lg border px-3 py-2 text-xs ${ok ? 'border-[#bfe5d2] bg-[#effaf4] text-[#18794e]' : 'border-[#f1c3c3] bg-[#fdf0f0] text-[#a32121]'}`}>{children}</p>
 ) : null;
-const Title = ({ icon: Icon, children }) => <span className="inline-flex items-center gap-2"><Icon size={17} className="text-primary" />{children}</span>;
+const Title = ({ icon: Icon, children }) => (
+  <span className="inline-flex items-center gap-2.5">
+    <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-lavender text-primary"><Icon size={16} /></span>
+    <span className="text-[16px] font-bold text-ink">{children}</span>
+  </span>
+);
+
+// One label/value line of a details list.
+const Row = ({ label, children, empty }) => (
+  <div className="grid grid-cols-[160px_1fr] items-start gap-4 border-b border-[#efedf7] py-3 last:border-b-0 max-sm:grid-cols-1 max-sm:gap-1">
+    <dt className="text-[14px] font-semibold text-[#2a2640]">{label}</dt>
+    <dd className={`m-0 text-[14px] ${empty ? 'italic text-[#6b6880]' : 'text-ink'}`}>{children}</dd>
+  </div>
+);
 
 function ClinicCard({ canEdit, onRenamed }) {
   const [saved, setSaved] = useState(null);   // what is stored
@@ -56,12 +70,16 @@ function ClinicCard({ canEdit, onRenamed }) {
       </CardTitle>
       {!saved ? <p className="text-xs text-muted">{msg.text || 'Loading…'}</p> : !editing ? (
         <>
-          <dl className="m-0 grid grid-cols-[150px_1fr] gap-x-4 gap-y-2.5 text-[13px] max-sm:grid-cols-1">
-            <dt className="text-muted">Clinic name</dt><dd className="m-0 font-semibold">{saved.name}</dd>
-            <dt className="text-muted">Phone</dt><dd className="m-0">{saved.phone || '—'}</dd>
-            <dt className="text-muted">Email</dt><dd className="m-0">{saved.email || '—'}</dd>
-            <dt className="text-muted">Address</dt><dd className="m-0 whitespace-pre-wrap">{saved.address || '—'}</dd>
-            <dt className="text-muted">Letterhead</dt><dd className="m-0 whitespace-pre-wrap">{saved.letterhead || '—'}</dd>
+          <dl className="m-0">
+            <Row label="Clinic name"><span className="font-semibold">{saved.name}</span></Row>
+            <Row label="Phone" empty={!saved.phone}>{saved.phone || 'Not added'}</Row>
+            <Row label="Email" empty={!saved.email}>{saved.email || 'Not added'}</Row>
+            <Row label="Address" empty={!saved.address}><span className="whitespace-pre-wrap">{saved.address || 'Not added'}</span></Row>
+            <Row label="Letterhead" empty={!saved.letterhead}>
+              {saved.letterhead ? letterheadLines(saved.letterhead).map((l, i) => (
+                <div key={i}>{segments(l).map((p, j) => (p.bold ? <b key={j}>{p.text}</b> : <span key={j}>{p.text}</span>))}</div>
+              )) : 'Not added'}
+            </Row>
           </dl>
           {msg.text && <div className="mt-3"><Note ok={msg.ok}>{msg.text}</Note></div>}
           {!canEdit && <p className="mb-0 mt-3 text-xs text-muted">Only the doctor can change clinic details.</p>}
@@ -104,18 +122,25 @@ function AccountCard({ user, onNameSaved }) {
 
   return (
     <Card>
-      <CardTitle right={!editing && <Button variant="secondary" onClick={() => { setName(user.fullName); setMsg({ ok: false, text: '' }); setEditing(true); }}><Pencil size={13} /> Edit name</Button>}>My account</CardTitle>
-      <dl className="m-0 grid grid-cols-[150px_1fr] items-center gap-x-4 gap-y-2.5 text-[13px] max-sm:grid-cols-1">
-        <dt className="text-muted">Name</dt>
-        <dd className="m-0">{editing
+      <CardTitle right={!editing && <Button variant="secondary" onClick={() => { setName(user.fullName); setMsg({ ok: false, text: '' }); setEditing(true); }}><Pencil size={13} /> Edit name</Button>}>
+        <Title icon={UserRound}>My account</Title>
+      </CardTitle>
+      <div className="mb-2 flex items-center gap-3.5 rounded-[10px] bg-[#f7f6fc] px-4 py-3.5">
+        <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-[16px] font-bold uppercase text-white">{(user.fullName || '?').trim().charAt(0)}</span>
+        <div className="min-w-0">
+          <p className="m-0 truncate text-[15px] font-semibold text-ink">{user.fullName}</p>
+          <p className="m-0 truncate text-[13px] text-[#3f3b57]">{user.email}</p>
+        </div>
+        <span className="ml-auto rounded-full border border-[#d6d1ee] bg-white px-3 py-1 text-[12px] font-semibold text-primary">{ROLE[user.role] ?? user.role}</span>
+      </div>
+      <dl className="m-0">
+        <Row label="Name">{editing
           ? <form onSubmit={save} className="flex flex-wrap items-center gap-2">
               <input className={`${input} max-w-[320px]`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus aria-label="Your name" />
               <Button type="submit" disabled={busy}><Check size={14} /> {busy ? 'Saving…' : 'Save'}</Button>
               <Button type="button" variant="secondary" onClick={() => setEditing(false)} disabled={busy}>Cancel</Button>
             </form>
-          : <span className="font-semibold">{user.fullName}</span>}</dd>
-        <dt className="text-muted">Email</dt><dd className="m-0">{user.email}</dd>
-        <dt className="text-muted">Role</dt><dd className="m-0">{ROLE[user.role] ?? user.role}</dd>
+          : <span className="font-semibold">{user.fullName}</span>}</Row>
       </dl>
       {msg.text && <div className="mt-3"><Note ok={msg.ok}>{msg.text}</Note></div>}
     </Card>

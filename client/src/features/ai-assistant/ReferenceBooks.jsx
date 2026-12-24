@@ -49,7 +49,7 @@ export default function ReferenceBooks({ onBack, onChanged }) {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-3.5 py-3.5">
       <button onClick={onBack} className="mb-3 inline-flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] font-semibold text-primary"><ArrowLeft size={14} /> Back to chat</button>
       <h3 className="m-0 text-[16px] font-bold">Reference books</h3>
-      <p className="mb-3 mt-1 text-[13px] leading-snug text-muted">Upload the PDF books you want the assistant to answer from. They stay private to your clinic.</p>
+      <p className="mb-3 mt-1 text-[13px] leading-snug text-muted">Upload the PDF books you want the assistant to answer from. They stay private to you.</p>
 
       <label className="mb-2 flex cursor-pointer items-start gap-2 text-[12px] leading-snug text-[#3d3b4d]">
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5" />
@@ -60,7 +60,7 @@ export default function ReferenceBooks({ onBack, onChanged }) {
         className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-primary text-[14px] font-semibold text-white hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50">
         <Upload size={15} /> {progress === null ? 'Upload a PDF' : progress < 100 ? `Uploading… ${progress}%` : 'Starting…'}
       </button>
-      <p className="mb-0 mt-1.5 text-[11px] text-[#8b8a99]">PDF only, up to 100 MB each, up to 5 books per clinic. Scanned pictures of pages cannot be read.</p>
+      <p className="mb-0 mt-1.5 text-[11px] text-[#8b8a99]">PDF only, up to 100 MB each, up to 5 books. Scanned pictures of pages cannot be read.</p>
       {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
 
       <div className="mt-4 grid gap-2">

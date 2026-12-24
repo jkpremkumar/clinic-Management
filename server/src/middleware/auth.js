@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { HttpError, asyncHandler } from '../utils/httpError.js';
 import * as users from '../repositories/users.repo.js';
+import { demoExpired, expiredError } from '../services/demo.service.js';
 import { can } from '../config/permissions.js';
 
 // Verifies the access token, then re-loads user + clinic membership from the DB.
@@ -18,6 +19,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   if (!user || !user.is_active) throw new HttpError(401, 'Account disabled');
   const membership = user.is_super_admin ? null : await users.findMembership(user.id);
   if (!user.is_super_admin && !membership) throw new HttpError(403, 'No active clinic membership');
+  if (demoExpired(membership)) throw expiredError();   // a finished free demo cannot be used any more
 
   req.auth = {
     userId: user.id, email: user.email, fullName: user.full_name,

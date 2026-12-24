@@ -1,8 +1,8 @@
 import { env } from '../config/env.js';
 import * as repo from '../repositories/ai.repo.js';
-import { embed } from './openai.js';
+import { embed, minScore } from './openai.js';
 
-const STOP = new Set('a an the of and or to in on for with is are was were be been what which who how does do did about from by as at this that these those it its can could would should tell me please explain describe give list summarise summarize use uses used usage case cases indication indications indicated work works good help helps find where there any some info information topic mention mentioned say says patient patients problem problems issue issues trouble suggest suggests suggested suggestion suggestions advise advice recommend recommended recommendation medicine medicines remedy remedies treatment treat best want need needs know much many get got take taking right correct true wrong yes okay really sure isnt doesnt dont confirm check whether not never'.split(' '));
+const STOP = new Set('a an the of and or to in on for with is are was were be been what which who how does do did about from by as at this that these those it its can could would should tell me please explain describe give list summarise summarize use uses used usage case cases indication indications indicated work works good help helps find where there any some info information topic mention mentioned say says patient patients problem problems issue issues trouble suggest suggests suggested suggestion suggestions advise advice recommend recommended recommendation medicine medicines remedy remedies treatment treat best want need needs know much many get got take taking right correct true wrong yes okay really sure isnt doesnt dont confirm check whether not never book books pdf document reference text page pages chapter written writes author doctor doctors'.split(' '));
 const RRF_K = 60;
 
 // Per-process cache of decoded vectors, keyed by document id (a replaced PDF gets a new id).
@@ -93,7 +93,9 @@ export async function correctSpelling(db, clinicId, documentIds, query) {
  * Hybrid retrieval: semantic (embeddings, when available) + keyword (Postgres full text).
  * Returns { chunks, mode } where mode is 'hybrid' or 'keyword'.
  */
-export async function retrieve(db, { clinicId, documentIds, query: asked, hasEmbeddings, topK = 8 }) {
+// strict (no AI model): only passages containing every key word. With an AI model the model itself checks the
+// passages and answers only when they really cover the question, so more candidate passages are passed on.
+export async function retrieve(db, { clinicId, documentIds, query: asked, hasEmbeddings, strict = true, topK = 8 }) {
   const query = await correctSpelling(db, clinicId, documentIds, asked);
   const byId = new Map();
   const lists = [];
@@ -110,7 +112,8 @@ export async function retrieve(db, { clinicId, documentIds, query: asked, hasEmb
   if (hasEmbeddings) {
     const [qv] = await embed([query]);
     const qn = norm(qv);
-    const all = (await Promise.all(documentIds.map((d) => vectorsFor(db, clinicId, d)))).flat();
+    // only vectors from the same model as the question's (a different AI key makes different-sized vectors)
+    const all = (await Promise.all(documentIds.map((d) => vectorsFor(db, clinicId, d)))).flat().filter((c) => c.vec.length === qv.length);
     const scored = all.map((c) => ({ c, s: dot(qv, c.vec) / (qn * norm(c.vec) || 1) })).sort((a, b) => b.s - a.s).slice(0, 20);
     for (const { c, s } of scored) { cosine.set(c.id, s); if (!byId.has(c.id)) byId.set(c.id, { id: c.id, documentId: c.documentId, pageStart: c.pageStart, pageEnd: c.pageEnd, content: c.content }); }
     lists.push(scored.map((x) => x.c.id));
@@ -121,7 +124,7 @@ export async function retrieve(db, { clinicId, documentIds, query: asked, hasEmb
 
   let ranked = fuse(lists).map(({ id, rrf }) => ({ ...byId.get(id), rrf, score: cosine.get(id) ?? null }));
   // Relevance threshold
-  if (mode === 'hybrid') ranked = ranked.filter((c) => (c.score ?? 0) >= env.aiMinScore);
+  if (mode === 'hybrid') ranked = ranked.filter((c) => (c.score ?? 0) >= minScore());
   else {
     // keyword-only: a passage must contain the question's distinctive terms (e.g. the medicine name)
     // and most of the other key terms; best coverage first, then text-search rank.
@@ -131,10 +134,10 @@ export async function retrieve(db, { clinicId, documentIds, query: asked, hasEmb
     const known = words.filter((_, i) => freq[i] > 0);                       // words that exist in the book at all
     const distinctive = words.filter((_, i) => freq[i] > 0 && freq[i] / total <= 0.03);
     // Only answer when certain: if ANY key word of the question never occurs in the book, it is not about this book.
-    if (!words.length || known.length < words.length) ranked = [];
+    if (!words.length || !known.length || (strict && known.length < words.length)) ranked = [];
     ranked = ranked
       .filter((c) => !distinctive.length || coverage(query, c.content, distinctive) === 1)
-      .map((c) => ({ ...c, cov: coverage(query, c.content, known.length ? known : words) })).filter((c) => c.cov === 1)
+      .map((c) => ({ ...c, cov: coverage(query, c.content, known.length ? known : words) })).filter((c) => (strict ? c.cov === 1 : c.cov >= 0.5))
       .sort((a, b) => b.cov - a.cov || (b.keywordRank ?? 0) - (a.keywordRank ?? 0));
   }
   return { chunks: ranked.slice(0, topK), mode, query };

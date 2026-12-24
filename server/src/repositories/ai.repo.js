@@ -48,6 +48,12 @@ export const createSession = async (db, clinicId, userId, title) =>
 export const findSession = async (db, clinicId, userId, id) =>
   (await db.query('SELECT id, title FROM ai_chat_sessions WHERE clinic_id=$1 AND user_id=$2 AND id=$3', [clinicId, userId, id])).rows[0];
 
+export const deleteSession = async (db, clinicId, userId, id) =>
+  (await db.query('DELETE FROM ai_chat_sessions WHERE clinic_id=$1 AND user_id=$2 AND id=$3', [clinicId, userId, id])).rowCount;
+
+export const renameSession = (db, clinicId, id, title) =>
+  db.query('UPDATE ai_chat_sessions SET title=$3 WHERE clinic_id=$1 AND id=$2', [clinicId, id, title]);
+
 export const listSessions = async (db, clinicId, userId) =>
   (await db.query('SELECT id, title, created_at, updated_at FROM ai_chat_sessions WHERE clinic_id=$1 AND user_id=$2 ORDER BY updated_at DESC LIMIT 50',
     [clinicId, userId])).rows;

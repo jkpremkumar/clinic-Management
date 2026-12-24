@@ -1,12 +1,12 @@
-import { Flower2 } from 'lucide-react';
+import Logo from '../../components/Logo.jsx';
 
 export default function AuthShell({ title, subtitle, children }) {
   return (
     <div className="grid min-h-screen place-items-center bg-page px-4">
       <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-8 shadow-card">
         <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary-container text-white"><Flower2 size={24} /></div>
-          <div><b className="block text-lg tracking-tight">ClinicCare</b><small className="text-muted">Homeopathy clinic</small></div>
+          <Logo size={44} />
+          <b className="text-[22px] tracking-tight">Clinq</b>
         </div>
         <h1 className="m-0 text-xl font-bold">{title}</h1>
         {subtitle && <p className="mb-5 mt-1.5 text-[13px] text-muted">{subtitle}</p>}

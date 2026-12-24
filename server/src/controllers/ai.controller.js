@@ -9,4 +9,5 @@ export const deleteBook = async (req, res) => { await books.deleteBook(req.auth,
 export const status = async (req, res) => res.json(await svc.status(req.auth));
 export const chat = async (req, res) => res.json(await svc.chat(req.auth, req.body, req.ip));
 export const sessions = async (req, res) => res.json(await svc.listSessions(req.auth));
+export const deleteSession = async (req, res) => { await svc.deleteSession(req.auth, req.params.id); res.status(204).end(); };
 export const messages = async (req, res) => res.json(await svc.sessionMessages(req.auth, req.params.id));

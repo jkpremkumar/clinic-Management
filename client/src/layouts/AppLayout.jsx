@@ -1,5 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Sparkles, BarChart3, Settings, Flower2, LogOut } from 'lucide-react';
+import DemoBanner from '../features/demo/DemoBanner.jsx';
+import Logo from '../components/Logo.jsx';
+import { LayoutDashboard, Users, Sparkles, BarChart3, Settings, LogOut } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { useAiPanel } from '../features/ai-assistant/AiPanelContext.jsx';
 import AiPanel from '../features/ai-assistant/AiPanel.jsx';
@@ -51,10 +53,9 @@ export default function AppLayout() {
     <div className="flex min-h-screen">
       <aside className="print:hidden sticky top-0 flex h-screen w-[238px] shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar px-4 py-6 max-md:w-16 max-md:px-2">
         <div className="flex items-center gap-2.5 px-2">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary-container text-white"><Flower2 size={22} /></div>
+          <Logo size={40} />
           <div className="max-md:hidden">
-            <b className="block text-[17px] tracking-tight text-white">ClinicCare</b>
-            <small className="text-[11px] text-[#c3c0ff]">Homeopathy clinic</small>
+            <b className="block text-[19px] tracking-tight text-white">Clinq</b>
           </div>
         </div>
         <div>
@@ -78,6 +79,7 @@ export default function AppLayout() {
             <div title={user.fullName} className="grid h-9 w-9 place-items-center rounded-full bg-lavender-3 text-sm font-bold text-primary">{initials}</div>
           </div>
         </header>
+        <DemoBanner />
         <div className="mx-auto max-w-[1250px] px-8 py-8 max-sm:px-3 print:m-0 print:max-w-none print:p-0"><Outlet /></div>
       </main>
     {isDoctor && <div className="print:hidden"><AiPanel /></div>}

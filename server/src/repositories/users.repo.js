@@ -3,13 +3,19 @@ import { query } from '../database/pool.js';
 export const findByEmail = async (email) =>
   (await query('SELECT * FROM users WHERE email = $1', [email])).rows[0];
 
+export const findByClerkId = async (clerkUserId) =>
+  (await query('SELECT * FROM users WHERE clerk_user_id = $1', [clerkUserId])).rows[0];
+
+export const linkClerk = (userId, clerkUserId) =>
+  query('UPDATE users SET clerk_user_id = $2 WHERE id = $1', [userId, clerkUserId]);
+
 export const findById = async (id) =>
   (await query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
 
 // Membership is always re-read from the DB so deactivation takes effect immediately.
 export const findMembership = async (userId) =>
   (await query(
-    `SELECT m.clinic_id, m.role, c.name AS clinic_name
+    `SELECT m.clinic_id, m.role, c.name AS clinic_name, c.plan, c.demo_expires_at
        FROM clinic_members m JOIN clinics c ON c.id = m.clinic_id
       WHERE m.user_id = $1 AND m.is_active AND c.is_active AND c.deleted_at IS NULL`, [userId])).rows[0];
 

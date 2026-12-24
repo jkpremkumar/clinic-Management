@@ -5,7 +5,9 @@ import { pool, withClinic } from '../src/database/pool.js';
 import { env } from '../src/config/env.js';
 import { chunkPages } from '../src/ai/chunker.js';
 import { fuse, coverage } from '../src/ai/retrieval.js';
-import { citedChunks } from '../src/ai/rag.js';
+import { parseLanguage } from '../src/ai/language.js';
+import { smallTalk } from '../src/ai/smalltalk.js';
+import { citedChunks, tidyAnswer } from '../src/ai/rag.js';
 import { clearVectorCache } from '../src/ai/retrieval.js';
 import { NOT_FOUND } from '../src/ai/prompt.js';
 import { MAX_BOOKS } from '../src/ai/books.js';
@@ -284,4 +286,46 @@ test('books: several books are searched together; bad uploads are refused; non-d
   const recep = recA;
   assert.equal((await upload(recep.token, makePdf([sentence('Anything')]))).status, 403);
   assert.equal((await request(app).get('/api/ai/documents').set(...auth(recep.token))).status, 403);
+});
+
+test('model answers are tidied: at most 5 bullets, one medicine name not repeated on every bullet', () => {
+  assert.equal(tidyAnswer('Yes, Cina.\n\n* **Cina**: a\n* **Cina**: b'), 'Yes, Cina.\n\n- a\n- b');
+  const many = tidyAnswer(`Several:\n${['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n) => `* **${n}**: x`).join('\n')}\n\nThe choice of medicine is the doctor's decision.`);
+  assert.equal(many.split('\n').filter((l) => l.startsWith('- ')).length, 5);
+  assert.match(many, /\*\*A\*\*: x/);
+  assert.match(many, /doctor's decision\.$/);
+});
+
+test('a medicine heading left without bullets after the 5-bullet limit is removed', () => {
+  const t = tidyAnswer(`**Drosera**:\n${'- a\n'.repeat(5)}- f\n\n**Bryonia**:\n\n**China**:\n\nThe choice of medicine is the doctor's decision.`);
+  assert.doesNotMatch(t, /Bryonia|China/);
+  assert.match(t, /^\*\*Drosera\*\*:/);
+  assert.match(t, /doctor's decision\.$/);
+});
+
+test('small talk ("hi", "thanks", "who are you") gets a friendly reply; real questions still go to the books', () => {
+  for (const m of ['hi', 'vanakam', 'Vanakkam', 'வணக்கம்', 'Hii!!', 'hello doctor', 'Good morning', 'how are you?', 'who are you', 'thank you so much', 'ok', 'bye'])
+    assert.ok(smallTalk(m), `expected a reply for "${m}"`);
+  assert.match(smallTalk('Good evening'), /^Good evening, Doctor!/);
+  for (const m of ['hi, is drosera used for cough?', 'cough', 'fever medicine', 'thanks, now tell me about belladonna for headache'])
+    assert.equal(smallTalk(m), null, `"${m}" is a real question`);
+});
+
+test('language requests: "tamil given" asks for a translation; "drosera use in tamil" is a question to answer in Tamil', () => {
+  for (const m of ['tamil given', 'in tamil', 'tamil la sollu', 'translate to tamil please', 'தமிழ்', 'hindi me batao'])
+    assert.equal(parseLanguage(m).rest, '', `"${m}" only asks for a language`);
+  assert.deepEqual(parseLanguage('drosera use in tamil'), { language: 'Tamil', rest: 'drosera use' });
+  assert.equal(parseLanguage('cough at night').language, null);
+});
+
+test('chat history: a doctor deletes their own chat; nobody else can', async () => {
+  const admin = await superAdminToken();
+  const A = await createClinicWithDoctor(admin, 'Hist');
+  const B = await createClinicWithDoctor(admin, 'Hist2');
+  const s = (await request(app).post('/api/ai/chat').set(...auth(A.token)).send({ message: 'hi' }).expect(200)).body.sessionId;
+  assert.ok((await request(app).get('/api/ai/sessions').set(...auth(A.token))).body.some((x) => x.id === s));
+  assert.equal((await request(app).delete(`/api/ai/sessions/${s}`).set(...auth(B.token))).status, 404);
+  await request(app).delete(`/api/ai/sessions/${s}`).set(...auth(A.token)).expect(204);
+  assert.ok(!(await request(app).get('/api/ai/sessions').set(...auth(A.token))).body.some((x) => x.id === s));
+  assert.equal((await request(app).get(`/api/ai/sessions/${s}/messages`).set(...auth(A.token))).status, 404);
 });

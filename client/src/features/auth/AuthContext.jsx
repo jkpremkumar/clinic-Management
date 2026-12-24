@@ -28,6 +28,14 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   }, []);
 
+  // Free demo: Clerk's token (Google sign-in) is exchanged for a normal Clinq session.
+  const loginWithGoogle = useCallback(async (token) => {
+    const { data } = await api.post('/auth/google', { token });
+    forgetAiChats();
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+  }, []);
+
   const logout = useCallback(async () => {
     await api.post('/auth/logout').catch(() => {});
     forgetAiChats();
@@ -38,6 +46,6 @@ export function AuthProvider({ children }) {
   const setUserName = useCallback((fullName) => setUser((u) => (u ? { ...u, fullName } : u)), []);
   const setClinicName = useCallback((clinicName) => setUser((u) => (u ? { ...u, clinicName } : u)), []);
 
-  const value = useMemo(() => ({ user, loading, login, logout, setClinicName, setUserName, isDoctor: user?.role === 'doctor' }), [user, loading, login, logout, setClinicName, setUserName]);
+  const value = useMemo(() => ({ user, loading, login, loginWithGoogle, logout, setClinicName, setUserName, isDoctor: user?.role === 'doctor' }), [user, loading, login, loginWithGoogle, logout, setClinicName, setUserName]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

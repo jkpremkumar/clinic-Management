@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* ClinicCare palette (from the approved prototype) */
+/* Clinq palette (from the approved prototype) */
 @theme {
   --color-primary: #2a14b4;
   --color-primary-container: #4338ca;

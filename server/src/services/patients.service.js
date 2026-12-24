@@ -5,6 +5,7 @@ import * as repo from '../repositories/patients.repo.js';
 import * as clinics from '../repositories/clinics.repo.js';
 import * as audit from '../repositories/audit.repo.js';
 import * as visits from './visits.service.js';
+import * as demo from './demo.service.js';
 
 const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
 
@@ -26,6 +27,7 @@ export async function create(auth, input, ip) {
   const data = { ...input };
   if (!can(auth.role, 'patient:read_medical')) delete data.notes;       // doctor-only field
   const row = await withClinic(auth.clinicId, async (db) => {
+    await demo.assertCanAddPatient(db, auth.clinicId);   // free demo: limited number of patients
     const code = await repo.nextCode(db, auth.clinicId);
     return repo.insert(db, auth.clinicId, auth.userId, code, data);
   });
@@ -35,7 +37,7 @@ export async function create(auth, input, ip) {
 
 export async function list(auth, q) {
   const { rows, total } = await withClinic(auth.clinicId, (db) =>
-    repo.list(db, auth.clinicId, { search: q.search, status: q.status, date: q.date, withDocs: can(auth.role, 'patient:read_medical'), searchIssue: can(auth.role, 'patient:read_issue'), limit: q.pageSize, offset: (q.page - 1) * q.pageSize }));
+    repo.list(db, auth.clinicId, { search: q.search, status: q.status, date: q.date, from: q.from, to: q.to, withDocs: can(auth.role, 'patient:read_medical'), searchIssue: can(auth.role, 'patient:read_issue'), limit: q.pageSize, offset: (q.page - 1) * q.pageSize }));
   return { items: rows.map((r) => present(r, auth.role)), total, page: q.page, pageSize: q.pageSize };
 }
 

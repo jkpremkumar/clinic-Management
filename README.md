@@ -1,4 +1,4 @@
-# ClinicCare — Homeopathy Clinic Management
+# Clinq — Homeopathy Clinic Management
 
 Multi-clinic SaaS: React + Vite (`client/`), Express (`server/`), PostgreSQL. UI reference: `prototype/`.
 

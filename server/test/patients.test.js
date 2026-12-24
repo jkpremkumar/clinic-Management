@@ -199,3 +199,31 @@ test('doctor permanently deletes a patient (row is gone from the database); othe
   const log = await pool.query(`SELECT metadata FROM audit_logs WHERE action='patient.delete' AND entity_id=$1`, [p.id]);
   assert.equal(log.rows[0].metadata.patientCode, p.patientCode);
 });
+
+test('patient names are saved with capital first letters (on create and on edit)', async () => {
+  const admin = await superAdminToken();
+  const { token } = await createClinicWithDoctor(admin, 'Caps');
+  const H = ['Authorization', `Bearer ${token}`];
+  const p = (await request(app).post('/api/patients').set(...H).send({ fullName: '  ravi   kumar ', reportedIssue: 'x' }).expect(201)).body;
+  assert.equal(p.fullName, 'Ravi Kumar');
+  const u = (await request(app).patch(`/api/patients/${p.id}`).set(...H).send({ fullName: 'r.k. sharma' }).expect(200)).body;
+  assert.equal(u.fullName, 'R.K. Sharma');
+});
+
+test('patient list filters by a from–to date range (either end optional)', async () => {
+  const admin = await superAdminToken();
+  const { clinic, token } = await createClinicWithDoctor(admin, 'Range');
+  const H = ['Authorization', `Bearer ${token}`];
+  const days = { Jan5: '2026-01-05', Jan15: '2026-01-15', Feb1: '2026-02-01' };
+  for (const [name, day] of Object.entries(days)) {
+    const p = (await request(app).post('/api/patients').set(...H).send({ fullName: name, reportedIssue: 'x' }).expect(201)).body;
+    await withClinic(clinic.id, (db) => db.query('UPDATE patients SET registration_date=$2 WHERE id=$1', [p.id, day]));
+  }
+  const names = async (qs) => (await request(app).get(`/api/patients?${qs}`).set(...H).expect(200)).body.items.map((p) => p.fullName).sort();
+  assert.deepEqual(await names('from=2026-01-01&to=2026-01-31'), ['Jan15', 'Jan5']);
+  assert.deepEqual(await names('from=2026-01-10'), ['Feb1', 'Jan15']);
+  assert.deepEqual(await names('to=2026-01-10'), ['Jan5']);
+  assert.deepEqual(await names('from=2026-01-15&to=2026-01-15'), ['Jan15']);
+  assert.deepEqual(await names('date=2026-02-01'), ['Feb1']);
+  assert.equal((await request(app).get('/api/patients?from=15-01-2026').set(...H)).status, 400);
+});

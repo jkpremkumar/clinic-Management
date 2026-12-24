@@ -1,5 +1,5 @@
 // Reference books a clinic uploads itself. Each PDF is read, split into page-aware passages and stored in the
-// clinic's own rows (searched with PostgreSQL full-text search). No outside service is involved.
+// clinic's own rows (searched with PostgreSQL full-text search, plus meaning-based search when an AI key is set).
 import crypto from 'node:crypto';
 import { withClinic } from '../database/pool.js';
 import { HttpError } from '../utils/httpError.js';
@@ -9,6 +9,8 @@ import { chunkPages } from './chunker.js';
 import * as audit from '../repositories/audit.repo.js';
 import * as repo from '../repositories/ai.repo.js';
 import { clearVectorCache, clearVocabCache } from './retrieval.js';
+import { embedInBackground } from './embedBook.js';
+import { demoBookLimit, limitError } from '../services/demo.service.js';
 
 export const MAX_BOOKS = 5;
 export const MAX_BYTES = 100 * 1024 * 1024;
@@ -34,6 +36,8 @@ export async function uploadBook(auth, { buffer, name }, ip) {
     if (same && same.status !== 'failed') throw new HttpError(409, 'This book has already been uploaded.');
     if (same) await db.query('DELETE FROM reference_documents WHERE id=$1', [same.id]);   // retry of a failed upload
     const count = (await db.query(`SELECT count(*)::int AS n FROM reference_documents WHERE clinic_id=$1 AND status<>'failed'`, [auth.clinicId])).rows[0].n;
+    const demoMax = await demoBookLimit(db, auth.clinicId);   // free demo: fewer books
+    if (demoMax !== null && count >= demoMax) throw limitError(`The free demo allows ${demoMax} reference books.`);
     if (count >= MAX_BOOKS) throw new HttpError(400, `You can keep up to ${MAX_BOOKS} books. Delete one first.`);
     const v = (await db.query('SELECT coalesce(max(version),0)+1 AS v FROM reference_documents WHERE clinic_id=$1', [auth.clinicId])).rows[0].v;
     return (await db.query(
@@ -65,6 +69,7 @@ async function processBook(clinicId, docId, buffer) {
         [docId, pdf.pageCount, pdf.needsOcr.length]);
     });
     clearVectorCache(); clearVocabCache();
+    embedInBackground(clinicId, docId);   // search-by-meaning, when an AI key is set
   } catch (e) {
     const message = e instanceof HttpError ? e.message : 'This PDF could not be read. It may be damaged or password-protected.';
     if (!(e instanceof HttpError)) logger.warn('book could not be read', { message: e.message });

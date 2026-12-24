@@ -81,7 +81,7 @@ function CaseForm({ initial, editing, busy, error, onSubmit, onCancel, onChange 
 }
 
 const Row = ({ k, v }) => (
-  <tr><th className="w-[38%] border-b border-[#ebe8f5] px-3 py-3 text-left text-base font-bold text-[#1f3b2d]">{k}</th>
+  <tr><th className="w-[38%] border-b border-[#ebe8f5] px-3 py-3 text-left text-base font-bold text-ink">{k}</th>
     <td className="border-b border-[#ebe8f5] px-3 py-3 text-base">{v || '—'}</td></tr>
 );
 const histTh = 'border border-[#e4e0f3] bg-lavender px-3 py-2.5 text-left text-base font-bold text-black';
@@ -159,10 +159,10 @@ export default function PatientDocumentPage() {
       {wrap(
         <div className="print:hidden">
           <header className="mb-5 text-center">
-            <h1 className="m-0 text-[26px] font-extrabold uppercase tracking-tight text-[#1f3b2d]">{clinic.name}</h1>
-            <p className="m-0 mt-1 text-xl font-bold text-[#1f3b2d]">Patient Details</p>
+            <h1 className="m-0 text-[26px] font-extrabold uppercase tracking-tight text-primary">{clinic.name}</h1>
+            <p className="m-0 mt-1 text-xl font-bold text-ink">Patient Details</p>
             {[clinic.address, clinic.phone, clinic.email].filter(Boolean).length > 0 && <p className="m-0 mt-1 text-[13px] text-[#555]">{[clinic.address, clinic.phone, clinic.email].filter(Boolean).join('  |  ')}</p>}
-            <Link to="/patients" className="mt-3 inline-block text-base font-medium text-[#1f3b2d] underline">← Back to Patient List</Link>
+            <Link to="/patients" className="mt-3 inline-block text-base font-medium text-primary underline">← Back to Patient List</Link>
             <div className="mt-3 flex justify-center gap-2.5">
               <Button onClick={() => printVisit(latest)} disabled={!latest} title={latest ? 'Print the latest visit' : 'Save a case history first'}><Printer size={14} /> Print</Button>
               <Button variant="secondary" onClick={() => download(latest)} disabled={!latest || exporting} title={latest ? 'Download the latest visit as a Word file' : 'Save a case history first'}><Download size={14} /> {exporting ? 'Preparing…' : 'Download Word'}</Button>
@@ -172,7 +172,7 @@ export default function PatientDocumentPage() {
           {saved && <p role="status" className="mb-4 text-center text-base font-medium text-[#18794e]">{saved}</p>}
 
           <Card className="mb-5 !p-6">
-            <h3 className="m-0 mb-1 text-lg font-bold text-[#1f3b2d]">Personal Information</h3>
+            <h3 className="m-0 mb-1 text-lg font-bold text-ink">Personal Information</h3>
             <table className="w-full border-collapse"><tbody>
               <Row k="Patient Number" v={p.patientCode} />
               <Row k="Patient Name" v={p.fullName} />
@@ -187,19 +187,19 @@ export default function PatientDocumentPage() {
 
           <Card className="mb-5 !p-6">
             <div ref={formRef} className="scroll-mt-24" />
-            <h2 className="m-0 mb-4 text-[22px] font-bold text-[#1f3b2d]">{editing ? 'Edit Case History' : 'Case History'}</h2>
+            <h2 className="m-0 mb-4 text-[22px] font-bold text-ink">{editing ? 'Edit Case History' : 'Case History'}</h2>
             <CaseForm key={editing ? `e-${editing.id}` : `n-${formKey}`} initial={editing ? formFor(editing) : emptyForm()} editing={!!editing}
               busy={busy} error={formError} onChange={() => setFormError('')} onSubmit={(f) => submit(f, editing)} onCancel={() => { setEditing(null); setFormError(''); }} />
           </Card>
 
           <Card className="!p-6">
-            <h2 className="m-0 mb-4 text-[22px] font-bold text-[#1f3b2d]">Previous Case History</h2>
+            <h2 className="m-0 mb-4 text-[22px] font-bold text-ink">Previous Case History</h2>
             {!count ? <p className="m-0 text-base text-muted">No case history has been recorded yet.</p> : visits.map((v, i) => (
               <article key={v.id} className={`py-4 ${i ? 'border-t border-[#ebe8f5]' : ''}`}>
                 <div className="mb-2 flex items-center justify-between gap-3 max-sm:flex-wrap">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h3 className="m-0 text-lg font-bold text-[#1f3b2d]">Visit {count - i}</h3>
-                    <span className="rounded-md border border-[#e4e0f3] bg-lavender px-2.5 py-1 text-base font-bold text-[#1f3b2d]">{formatDate(v.visitDate)}</span>
+                    <h3 className="m-0 text-lg font-bold text-ink">Visit {count - i}</h3>
+                    <span className="rounded-md border border-[#e4e0f3] bg-lavender px-2.5 py-1 text-base font-bold text-ink">{formatDate(v.visitDate)}</span>
                   </div>
                   <div className="flex gap-1.5">
                     <button type="button" onClick={() => printVisit(v)} className={smallBtn}><Printer size={12} /> Print</button>
@@ -207,7 +207,7 @@ export default function PatientDocumentPage() {
                     <button type="button" onClick={() => startEdit(v)} className={smallBtn}><Pencil size={12} /> Edit</button>
                   </div>
                 </div>
-                {v.symptoms && <p className="my-2 whitespace-pre-wrap text-base"><b className="text-[#5a6b61]">Chief Complaints:</b> {v.symptoms}</p>}
+                {v.symptoms && <p className="my-2 whitespace-pre-wrap text-base"><b className="text-primary">Chief Complaints:</b> {v.symptoms}</p>}
                 {v.medicines.length > 0 && (
                   <div className="overflow-x-auto">
                     <table className="mt-3 w-full border-collapse text-base">

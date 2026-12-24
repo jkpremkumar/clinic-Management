@@ -2,6 +2,8 @@ import { api } from '../../services/api.js';
 
 export const getAiStatus = () => api.get('/ai/status').then((r) => r.data);
 export const sendChat = (body) => api.post('/ai/chat', body).then((r) => r.data);
+export const listSessions = () => api.get('/ai/sessions').then((r) => r.data);
+export const deleteSession = (id) => api.delete(`/ai/sessions/${id}`);
 export const getSessionMessages = (id) => api.get(`/ai/sessions/${id}/messages`).then((r) => r.data);
 
 export const listBooks = () => api.get('/ai/documents').then((r) => r.data);

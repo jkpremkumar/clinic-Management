@@ -24,8 +24,8 @@ export async function insert(db, clinicId, userId, code, p) {
 const DOC_AT = '(SELECT GREATEST((SELECT n.updated_at FROM patient_word_notes n WHERE n.patient_id = patients.id), (SELECT max(v.updated_at) FROM visits v WHERE v.patient_id = patients.id)))';
 const DOC_DAY = `(${DOC_AT} AT TIME ZONE 'Asia/Kolkata')::date`;
 
-// date: patients registered that day, plus (doctors only, withDocs) patients whose Word document was saved that day.
-export async function list(db, clinicId, { search, status, date, withDocs = false, searchIssue = true, limit, offset }) {
+// date (or a from–to range, either end optional): patients registered in it, plus (doctors only, withDocs) patients whose Word document was saved that day.
+export async function list(db, clinicId, { search, status, date, from, to, withDocs = false, searchIssue = true, limit, offset }) {
   const where = ['clinic_id = $1', 'deleted_at IS NULL'];
   const params = [clinicId];
   if (status) { params.push(status); where.push(`status = $${params.length}`); }
@@ -35,11 +35,14 @@ export async function list(db, clinicId, { search, status, date, withDocs = fals
     where.push(`(full_name ILIKE $${n} OR patient_code ILIKE $${n} OR phone ILIKE $${n}${searchIssue ? ` OR reported_issue ILIKE $${n}` : ''})`);
   }
   let order = 'registration_date DESC, created_at DESC';
-  if (date) {
-    params.push(date);
-    const n = params.length;
-    where.push(withDocs ? `(registration_date = $${n} OR ${DOC_DAY} = $${n})` : `registration_date = $${n}`);
-    if (withDocs) order = `(${DOC_DAY} = $${n}) DESC NULLS LAST, ${DOC_AT} DESC NULLS LAST, registration_date DESC, created_at DESC`;
+  const lo = from ?? date, hi = to ?? date;
+  if (lo || hi) {
+    const loN = lo ? params.push(lo) : 0;
+    const hiN = hi ? params.push(hi) : 0;
+    const inRange = (col) => [loN && `${col} >= $${loN}`, hiN && `${col} <= $${hiN}`].filter(Boolean).join(' AND ');
+    const docIn = `(${inRange(DOC_DAY)})`;
+    where.push(withDocs ? `(${inRange('registration_date')} OR ${docIn})` : inRange('registration_date'));
+    if (withDocs) order = `${docIn} DESC NULLS LAST, ${DOC_AT} DESC NULLS LAST, registration_date DESC, created_at DESC`;
   }
   const w = where.join(' AND ');
   const total = (await db.query(`SELECT count(*)::int AS n FROM patients WHERE ${w}`, params)).rows[0].n;

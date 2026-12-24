@@ -9,6 +9,11 @@ export const login = async (req, res) => {
   res.cookie('refresh_token', r.refreshToken, cookieOpts);
   res.json({ accessToken: r.accessToken, user: r.user });
 };
+export const google = async (req, res) => {
+  const r = await auth.loginWithClerk(req.body.token, req.ip);
+  res.cookie('refresh_token', r.refreshToken, cookieOpts);
+  res.json({ accessToken: r.accessToken, user: r.user, created: r.created });
+};
 export const refresh = async (req, res) => {
   const r = await auth.refresh(req.cookies.refresh_token);
   res.cookie('refresh_token', r.refreshToken, cookieOpts);

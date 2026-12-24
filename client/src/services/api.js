@@ -13,10 +13,24 @@ api.interceptors.request.use((config) => {
 });
 
 let refreshing = null;
+// After something that uses up the free demo (a patient, a PDF, an AI question), the demo banner refreshes.
+const COUNTS = /^\/(patients|ai\/chat|ai\/documents)/;
+export const DEMO_NOTICE = 'auth_notice';
+
 api.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    if (['post', 'delete'].includes(r.config.method) && COUNTS.test(r.config.url)) window.dispatchEvent(new Event('demo:refresh'));
+    return r;
+  },
   async (error) => {
     const { config, response } = error;
+    // The free demo has ended: sign out and tell the person on the sign-in page.
+    if (response?.status === 403 && response.data?.code === 'DEMO_EXPIRED') {
+      sessionStorage.setItem(DEMO_NOTICE, response.data.error);
+      setAccessToken(null);
+      window.dispatchEvent(new Event('auth:expired'));
+      return Promise.reject(error);
+    }
     if (response?.status === 401 && config && !config._retry && !config.url.startsWith('/auth/')) {
       config._retry = true;
       refreshing ??= api.post('/auth/refresh').finally(() => { refreshing = null; });
