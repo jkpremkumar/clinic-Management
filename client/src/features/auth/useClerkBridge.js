@@ -27,12 +27,12 @@ export function useClerkBridge(onError) {
 
 // Clerk's forms in Clinq colours.
 export const clerkLook = {
-  variables: { colorPrimary: '#2F22C9', borderRadius: '10px', fontFamily: 'inherit' },
+  variables: { colorPrimary: '#173d6c', borderRadius: '10px', fontFamily: 'inherit' },
   // inline styles, so they win over Clerk's own card styling: the form sits flat inside our card
   elements: {
     rootBox: { width: '100%' },
-    cardBox: { width: '100%', maxWidth: '100%', boxShadow: 'none', border: 'none', borderRadius: 0 },
-    card: { boxShadow: 'none', border: 'none', padding: 0, background: 'transparent' },
+    cardBox: { width: '100%', maxWidth: '100%', boxShadow: 'none', border: 'none', borderRadius: 0, overflow: 'visible' },
+    card: { boxShadow: 'none', border: 'none', padding: '4px', margin: '-4px', background: 'transparent', overflow: 'visible' },   // room for input borders and the focus ring
     header: { display: 'none' },
     footer: { display: 'none' },
   },

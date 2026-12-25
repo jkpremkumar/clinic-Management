@@ -20,7 +20,20 @@ const present = (d) => ({
   unreadablePages: d.unreadable_pages, sizeBytes: d.size_bytes == null ? null : Number(d.size_bytes), createdAt: d.created_at,
 });
 
-export const listBooks = (auth) => withClinic(auth.clinicId, (db) => repo.listDocuments(db, auth.clinicId)).then((rows) => rows.map(present));
+// Books this server process is reading right now. A book left 'processing' that is not in here was being read
+// when the server stopped or restarted: its file is gone, so it is marked failed and can simply be uploaded again.
+const reading = new Set();
+const INTERRUPTED = 'The upload was interrupted. Please upload this book again.';
+
+export const listBooks = (auth) => withClinic(auth.clinicId, async (db) => {
+  const rows = await repo.listDocuments(db, auth.clinicId);
+  for (const d of rows) {
+    if (d.status !== 'processing' || reading.has(d.id)) continue;
+    await db.query(`UPDATE reference_documents SET status='failed', is_active=false, error=$2 WHERE id=$1 AND status='processing'`, [d.id, INTERRUPTED]);
+    Object.assign(d, { status: 'failed', is_active: false, error: INTERRUPTED });
+  }
+  return rows;
+}).then((rows) => rows.map(present));
 
 // Registers the upload and starts reading it in the background; the caller gets the new row straight away.
 export async function uploadBook(auth, { buffer, name }, ip) {
@@ -46,7 +59,8 @@ export async function uploadBook(auth, { buffer, name }, ip) {
       [auth.clinicId, display, sha, v, buffer.length, auth.userId])).rows[0];
   });
   await audit.log({ clinicId: auth.clinicId, userId: auth.userId, action: 'ai.book_uploaded', entity: 'reference_document', entityId: row.id, ip });
-  setImmediate(() => processBook(auth.clinicId, row.id, buffer).catch((e) => logger.error('book processing crashed', { message: e.message })));
+  reading.add(row.id);
+  setImmediate(() => processBook(auth.clinicId, row.id, buffer).finally(() => reading.delete(row.id)).catch((e) => logger.error('book processing crashed', { message: e.message })));
   return present(row);
 }
 

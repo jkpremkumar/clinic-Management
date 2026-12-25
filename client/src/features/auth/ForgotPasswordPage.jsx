@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={submit}>
-          <Field label="Email"><input className={inputCls} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Email" id="fp-email"><input id="fp-email" className={inputCls} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           {state.error && <p role="alert" className="mb-3 text-xs text-red-700">{state.error}</p>}
           <button className={btnCls}>Send reset link</button>
         </form>

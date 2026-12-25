@@ -44,4 +44,7 @@ api.interceptors.response.use(
   },
 );
 
-export const errorMessage = (e) => e?.response?.data?.error ?? 'Something went wrong. Please try again.';
+export const errorMessage = (e) => e?.response?.data?.error
+  ?? (e?.response?.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.'
+    : !e?.response && e?.request ? 'Cannot reach the server. Check your internet connection and try again.'
+    : 'Something went wrong. Please try again.');

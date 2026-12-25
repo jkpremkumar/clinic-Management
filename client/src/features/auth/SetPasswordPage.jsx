@@ -24,8 +24,8 @@ export default function SetPasswordPage() {
         <p className="rounded-lg bg-lavender p-3 text-[13px]">Password saved. <Link className="font-semibold text-primary" to="/login">Sign in</Link></p>
       ) : (
         <form onSubmit={submit}>
-          <Field label="New password"><input className={inputCls} type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <Field label="Confirm password"><input className={inputCls} type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+          <Field label="New password" id="sp-new"><input id="sp-new" className={inputCls} type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label="Confirm password" id="sp-confirm"><input id="sp-confirm" className={inputCls} type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
           {state.error && <p role="alert" className="mb-3 text-xs text-red-700">{state.error}</p>}
           <button className={btnCls} disabled={!token}>Save password</button>
           {!token && <p className="mt-2 text-xs text-red-700">This link is missing its token.</p>}

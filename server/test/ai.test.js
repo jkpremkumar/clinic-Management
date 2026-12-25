@@ -329,3 +329,13 @@ test('chat history: a doctor deletes their own chat; nobody else can', async () 
   assert.ok(!(await request(app).get('/api/ai/sessions').set(...auth(A.token))).body.some((x) => x.id === s));
   assert.equal((await request(app).get(`/api/ai/sessions/${s}/messages`).set(...auth(A.token))).status, 404);
 });
+
+test('a book left "processing" by a server restart is shown as failed and can be uploaded again', async () => {
+  const { A } = await setup();
+  const id = await withClinic(A.clinic.id, async (db) => (await db.query(
+    `INSERT INTO reference_documents(clinic_id,name,file_sha256,version,page_count,status,is_active)
+     VALUES ($1,'Stuck.pdf',$2,1,0,'processing',false) RETURNING id`, [A.clinic.id, uid() + uid()])).rows[0].id);
+  const b = (await request(app).get('/api/ai/documents').set(...auth(A.token))).body.find((x) => x.id === id);
+  assert.equal(b.status, 'failed');
+  assert.match(b.error, /interrupted/);
+});
