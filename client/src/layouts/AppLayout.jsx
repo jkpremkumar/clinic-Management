@@ -42,6 +42,16 @@ function NavItem({ to, label, icon: Icon, panel }) {
   );
 }
 
+// Phones: the sidebar becomes a bar of icons at the bottom of the screen.
+function TabItem({ to, label, icon: Icon, panel }) {
+  const ai = useAiPanel();
+  const cls = (on) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 border-0 bg-transparent px-1 py-2 text-[10px] font-semibold no-underline ${on ? 'text-primary' : 'text-muted'}`;
+  const body = (on) => (<><span className={`grid h-7 w-12 place-items-center rounded-full ${on ? 'bg-lavender-3' : ''}`}><Icon size={18} /></span><span className="truncate">{label}</span></>);
+  if (panel) return <button type="button" onClick={ai.toggle} aria-pressed={ai.open} className={`${cls(ai.open)} cursor-pointer`}>{body(ai.open)}</button>;
+  return <NavLink to={to} className={({ isActive }) => cls(isActive)}>{({ isActive }) => body(isActive)}</NavLink>;
+}
+const short = { 'Patient Details': 'Patients', 'AI Assistant': 'AI' };
+
 export default function AppLayout() {
   const { pathname } = useLocation();
   const crumb = titles[pathname.split('/')[1]] ?? 'Dashboard';
@@ -51,7 +61,7 @@ export default function AppLayout() {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="print:hidden sticky top-0 flex h-screen w-[238px] shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar px-4 py-6 max-md:w-16 max-md:px-2">
+      <aside className="print:hidden sticky top-0 max-sm:hidden flex h-screen w-[238px] shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar px-4 py-6 max-md:w-16 max-md:px-2">
         <div className="flex items-center gap-2.5 px-2">
           <Logo size={40} />
           <div className="max-md:hidden">
@@ -73,15 +83,23 @@ export default function AppLayout() {
       </aside>
 
       <main className="min-w-0 flex-1 print:block">
-        <header className="print:hidden flex h-[72px] items-center justify-between border-b border-line bg-white px-8 max-sm:px-4">
-          <div className="text-xs text-muted">{user.clinicName} / <b className="text-ink">{crumb}</b></div>
-          <div className="flex items-center gap-4">
+        <header className="print:hidden flex h-[72px] items-center justify-between gap-3 border-b border-line bg-white px-8 max-sm:sticky max-sm:top-0 max-sm:z-30 max-sm:h-14 max-sm:px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="sm:hidden"><Logo size={32} /></span>
+            <div className="min-w-0 truncate text-xs text-muted"><span className="max-sm:hidden">{user.clinicName} / </span><b className="text-ink max-sm:text-[15px]">{crumb}</b></div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={logout} aria-label="Sign out" title="Sign out"
+              className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-line bg-white text-muted sm:hidden"><LogOut size={16} /></button>
             <div title={user.fullName} className="grid h-9 w-9 place-items-center rounded-full bg-lavender-3 text-sm font-bold text-primary">{initials}</div>
           </div>
         </header>
         <DemoBanner />
-        <div className="mx-auto max-w-[1250px] px-8 py-8 max-sm:px-3 print:m-0 print:max-w-none print:p-0"><Outlet /></div>
+        <div className="mx-auto max-w-[1250px] px-8 py-8 max-sm:px-3 max-sm:pb-24 max-sm:pt-5 print:m-0 print:max-w-none print:p-0"><Outlet /></div>
       </main>
+      <nav className="print:hidden fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden" aria-label="Main">
+        {[...workspace, ...administration].filter((i) => isDoctor || !i.doctorOnly).map((i) => <TabItem key={i.to} {...i} label={short[i.label] ?? i.label} />)}
+      </nav>
     {isDoctor && <div className="print:hidden"><AiPanel /></div>}
     </div>
   );

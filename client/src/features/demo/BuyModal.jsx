@@ -13,7 +13,7 @@ const Field = ({ label, required, children, wide }) => (
 );
 
 // "Buy Clinq": the person leaves their contact details; we receive them by email and call back.
-export default function BuyModal({ onClose }) {
+export default function BuyModal({ supportEmail, onClose }) {
   const { user } = useAuth();
   const [f, setF] = useState({ name: user?.fullName ?? '', phone: '', email: user?.email ?? '', clinicName: user?.clinicName ?? '', city: '', doctors: '', message: '' });
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,8 @@ export default function BuyModal({ onClose }) {
 
   if (sent) return (
     <Modal title="Thank you!" icon={CheckCircle2} onClose={onClose} width={460}>
-      <p className="m-0 text-[14px] leading-relaxed text-ink">We have received your details. Our team will contact you soon on <b>{f.phone}</b> or <b>{f.email}</b>.</p>
+      <p className="m-0 text-[14px] leading-relaxed text-ink">Our team will contact you soon.</p>
+      {supportEmail && <p className="m-0 mt-2 text-[13px] text-muted">For support, email <a href={`mailto:${supportEmail}`} className="font-semibold text-primary">{supportEmail}</a></p>}
       <div className="mt-5 flex justify-end"><Button onClick={onClose}>Close</Button></div>
     </Modal>
   );

@@ -73,19 +73,19 @@ export default function AiPanel() {
 
   return (
     <aside aria-label="AI Assistant" aria-hidden={!open} inert={!open ? '' : undefined}
-      className={`fixed bottom-5 right-5 z-40 flex h-[min(620px,calc(100vh-110px))] w-[min(430px,calc(100vw-40px))] origin-bottom-right flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_18px_55px_#24145b33] transition-all duration-200 ${open ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-4 scale-95 opacity-0'}`}>
+      className={`fixed bottom-5 right-5 z-40 flex h-[min(620px,calc(100vh-110px))] w-[min(430px,calc(100vw-40px))] origin-bottom-right flex-col overflow-hidden rounded-2xl border border-line max-sm:bottom-[76px] max-sm:left-2.5 max-sm:right-2.5 max-sm:h-[min(520px,calc(100dvh-150px))] max-sm:w-auto bg-white shadow-[0_18px_55px_#24145b33] transition-all duration-200 ${open ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-4 scale-95 opacity-0'}`}>
       <header className="flex min-h-[58px] items-center justify-between gap-2 border-b border-line px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <Logo size={32} />
           <div className="min-w-0">
             <b className="block truncate text-[14px]">AI Assistant</b>
-            <small className="text-[11px] text-muted"><span className="mr-1 inline-block h-[7px] w-[7px] rounded-full bg-[#22a06b]" />Ready to help</small>
+            <small className="whitespace-nowrap text-[11px] text-muted max-sm:hidden"><span className="mr-1 inline-block h-[7px] w-[7px] rounded-full bg-[#22a06b]" />Ready to help</small>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button onClick={() => setView(view === 'history' ? 'chat' : 'history')} aria-label="Chat history" title="Chat history" className={`grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-lg border border-line text-primary hover:bg-lavender ${view === 'history' ? 'bg-lavender' : 'bg-white'}`}><History size={15} /></button>
           <button onClick={() => setView(view === 'books' ? 'chat' : 'books')} aria-label="Reference books" title="Reference books" className={`grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-lg border border-line text-primary hover:bg-lavender ${view === 'books' ? 'bg-lavender' : 'bg-white'}`}><BookOpen size={15} /></button>
-          <button onClick={() => { setView('chat'); newChat(); }} className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-2 py-1.5 text-[12px] font-semibold text-primary hover:bg-lavender"><Plus size={11} /> New chat</button>
+          <button onClick={() => { setView('chat'); newChat(); }} aria-label="New chat" title="New chat" className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-2 py-1.5 text-[12px] font-semibold text-primary hover:bg-lavender max-sm:h-[30px] max-sm:w-[30px] max-sm:justify-center max-sm:p-0"><Plus size={13} /><span className="max-sm:hidden"> New chat</span></button>
           <button onClick={close} aria-label="Close AI Assistant" className="grid h-[30px] w-[30px] cursor-pointer place-items-center rounded-lg border border-line bg-white text-ink hover:bg-lavender"><X size={16} /></button>
         </div>
       </header>
@@ -116,8 +116,8 @@ export default function AiPanel() {
         <div className="flex items-end gap-1.5 rounded-[10px] border border-line p-1.5">
           <textarea ref={inputRef} rows={1} value={input} maxLength={2000} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder="Ask a question about your reference books..." aria-label="Your question"
-            className="max-h-[130px] min-h-[38px] flex-1 resize-none border-0 bg-transparent p-[7px] text-[14px] outline-none focus:!shadow-none" />
+            placeholder="Ask a question..." aria-label="Your question"
+            className="max-h-[130px] min-h-[38px] flex-1 resize-none border-0 bg-transparent p-[7px] text-[14px] outline-none focus:!shadow-none max-sm:text-[16px]" />
           <button onClick={() => send()} disabled={sending || !input.trim()} aria-label="Send message"
             className="grid h-[33px] w-[33px] cursor-pointer place-items-center rounded-lg border-0 bg-primary text-white hover:bg-primary-container disabled:opacity-50"><Send size={14} /></button>
         </div>

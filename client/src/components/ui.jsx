@@ -25,11 +25,11 @@ export function StatusPill({ status }) {
 }
 
 export const Card = ({ className = '', children }) => (
-  <div className={`rounded-[13px] border border-line bg-white p-[18px] shadow-card ${className}`}>{children}</div>
+  <div className={`min-w-0 rounded-[13px] border border-line bg-white p-[18px] shadow-card max-sm:p-3.5 ${className}`}>{children}</div>
 );
 
 export const CardTitle = ({ children, right }) => (
-  <div className="mb-4 flex items-center justify-between gap-3"><h2 className="m-0 text-base font-bold">{children}</h2>{right}</div>
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-base font-bold">{children}</h2>{right}</div>
 );
 
 const btn = 'inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2.5 text-xs font-semibold disabled:opacity-60';
@@ -38,8 +38,8 @@ export const Button = ({ variant = 'primary', className = '', ...p }) => (
 );
 
 export const PageHead = ({ title, subtitle, right }) => (
-  <section className="mb-6 flex items-start justify-between gap-5 max-sm:block">
-    <div><h1 className="m-0 text-[25px] font-bold tracking-tight">{title}</h1>{subtitle && <p className="mt-2 text-muted">{subtitle}</p>}</div>
+  <section className="mb-6 flex items-start justify-between gap-5 max-sm:mb-4 max-sm:flex-col max-sm:gap-3">
+    <div><h1 className="m-0 text-[25px] font-bold tracking-tight max-sm:text-[21px]">{title}</h1>{subtitle && <p className="mt-2 text-muted max-sm:mt-1 max-sm:text-[13px]">{subtitle}</p>}</div>
     {right}
   </section>
 );

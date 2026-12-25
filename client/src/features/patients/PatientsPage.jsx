@@ -44,13 +44,13 @@ export default function PatientsPage() {
       <PageHead title="Patient Details" subtitle="Add patients, open their profiles and record the issue they report."
         right={canRegister && <Button onClick={() => setAdding(true)}><Plus size={14} /> Add patient</Button>} />
       <Card>
-        <CardTitle right={<div className="flex flex-wrap items-center justify-end gap-2">
+        <CardTitle right={<div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
           <div className="inline-flex overflow-hidden rounded-lg border border-line bg-white text-xs font-semibold" role="group" aria-label="Filter by date">
             <button type="button" onClick={() => setRange('', '')} className={`cursor-pointer px-3 py-2.5 ${!date ? 'bg-primary text-white' : 'text-ink hover:bg-lavender'}`}>All dates</button>
             <button type="button" onClick={() => setRange(todayISO(), todayISO())} className={`cursor-pointer border-l border-line px-3 py-2.5 ${isToday ? 'bg-primary text-white' : 'text-ink hover:bg-lavender'}`}>Today</button>
           </div>
           <DateRangePicker from={from} to={to} max={todayISO()} onChange={setRange} />
-          <input className="min-w-[220px] rounded-lg border border-line bg-white px-3 py-2.5 text-xs max-sm:min-w-0 max-sm:flex-1"
+          <input className="min-w-[220px] rounded-lg border border-line bg-white px-3 py-2.5 text-xs max-sm:w-full max-sm:min-w-0 max-sm:text-[13px]"
             placeholder={showIssue ? "Search name, ID, phone or issue..." : "Search name, ID or phone..."} aria-label="Search patients" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>}>
           All patients <span className="font-normal text-muted">({state.total})</span>
@@ -60,7 +60,35 @@ export default function PatientsPage() {
           : state.error ? <Empty title="Could not load patients">{state.error}</Empty>
           : !state.items.length ? <Empty title="No patients found">{date ? 'No patients were registered or had a document saved in these dates.' : search ? 'Try a different search.' : 'Add a patient to get started.'}</Empty>
           : (
-            <div className="overflow-auto">
+            <>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0 sm:hidden">
+              {state.items.map((p) => (
+                <li key={p.id} onClick={() => navigate(`/patients/${p.id}`)} className="cursor-pointer rounded-xl border border-line bg-white p-3 active:bg-[#f8f6fd]">
+                  <div className="flex items-center gap-2.5">
+                    <Avatar name={p.fullName} />
+                    <div className="min-w-0 flex-1">
+                      <b className="block truncate text-[14px]">{p.fullName}</b>
+                      <span className="block text-[11px] text-muted">{p.patientCode}{p.gender ? ` · ${p.gender}` : ''}{p.age != null ? ` · ${p.age} yrs` : ''}</span>
+                    </div>
+                    <StatusPill status={p.status} />
+                  </div>
+                  {(p.phone || (showIssue && p.reportedIssue)) && (
+                    <div className="mt-2 grid gap-0.5 text-[12px] text-ink">
+                      {p.phone && <span><span className="text-muted">Phone: </span>{p.phone}</span>}
+                      {showIssue && p.reportedIssue && <span className="truncate"><span className="text-muted">Issue: </span>{p.reportedIssue}</span>}
+                    </div>)}
+                  {isDoctor && (
+                    <div className="mt-2.5 flex items-center gap-2 border-t border-[#f0eef7] pt-2.5">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/patients/${p.id}/document`); }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-blue-600"><b>W</b> Word record</button>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(p); }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#ffd4d0] bg-[#fff1f0] px-3 py-1.5 text-[12px] font-semibold text-red-700"><Trash2 size={13} /> Delete</button>
+                      {p.documentSavedAt && <span className="ml-auto text-right text-[10px] leading-tight text-[#18794e]">Doc saved<br />{new Date(p.documentSavedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
+                    </div>)}
+                </li>
+              ))}
+            </ul>
+            <div className="overflow-auto max-sm:hidden">
               <table className="w-full min-w-[640px] border-collapse">
                 <thead><tr><th className={th}>Patient</th><th className={th}>Patient ID</th><th className={th}>Phone</th>{showIssue && <th className={th}>Reported issue</th>}<th className={th}>Status</th>{isDoctor && <th className={th}>Documents</th>}</tr></thead>
                 <tbody>
@@ -91,9 +119,10 @@ export default function PatientsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         <p className="mb-0 mt-3 text-[10px] leading-relaxed text-[#8b9890]">
-          Click any patient row to view full details.{isDoctor && " Use the Word icon to open that patient's complete record on this page."}
+          <span className="max-sm:hidden">Click any patient row to view full details.</span><span className="sm:hidden">Tap a patient to view full details.</span>{isDoctor && <span className="max-sm:hidden"> Use the Word icon to open that patient's complete record on this page.</span>}
         </p>
       </Card>
       {deleting && <DeletePatientDialog patient={deleting} onCancel={() => setDeleting(null)} onDeleted={() => { setDeleting(null); setRefreshKey((k) => k + 1); }} />}

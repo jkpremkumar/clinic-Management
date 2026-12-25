@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import Logo from '../../components/Logo.jsx';
 import { api } from '../../services/api.js';
 import BuyModal from './BuyModal.jsx';
 
@@ -24,15 +24,15 @@ export default function DemoBanner() {
     </span>
   );
   return (
-    <div className="print:hidden flex flex-wrap items-center gap-2 border-b border-[#dcd7fb] bg-lavender px-8 py-2.5 text-xs text-ink max-sm:px-4" role="status">
-      <Sparkles size={14} className="text-primary" />
+    <div className="print:hidden flex flex-wrap items-center gap-2 border-b border-[#dcd7fb] bg-lavender px-8 py-2.5 text-xs text-ink max-sm:gap-x-1.5 max-sm:px-3 max-sm:py-2" role="status">
+      <Logo size={18} />
       <b className="text-primary">Free demo</b>
       <span className="text-muted">· {s.daysLeft} {s.daysLeft === 1 ? 'day' : 'days'} left</span>
-      <span className="ml-1 flex flex-wrap gap-1.5">
+      <span className="ml-1 flex flex-wrap gap-1.5 max-sm:order-last max-sm:ml-0 max-sm:w-full max-sm:gap-1 max-sm:[&>span]:px-2 max-sm:[&>span]:py-0.5 max-sm:[&>span]:text-[11px]">
         {chip('Patients', s.patients)}{chip('PDFs', s.books)}{chip('AI questions', s.aiQuestions)}
       </span>
       <button type="button" onClick={() => setBuying(true)} className="ml-auto cursor-pointer rounded-lg border-0 bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90">Buy Clinq</button>
-      {buying && <BuyModal onClose={() => setBuying(false)} />}
+      {buying && <BuyModal supportEmail={s.supportEmail} onClose={() => setBuying(false)} />}
     </div>
   );
 }

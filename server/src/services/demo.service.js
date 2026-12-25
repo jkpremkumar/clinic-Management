@@ -88,9 +88,11 @@ export async function requestPurchase(auth, f) {
     `Account:     ${u?.email ?? '-'}, ${m?.clinic_name ?? '-'} (${m?.plan === 'demo' ? 'free demo' : 'full plan'})`, '',
     'Message:', f.message ?? '-', '', `Sent: ${new Date(row.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
   ].join('\n');
-  const emailed = env.salesEmail
-    ? await sendMail({ to: env.salesEmail, replyTo: f.email, subject: `Clinq purchase request: ${f.name} (${f.clinicName ?? f.phone})`, text })
-    : false;
-  if (emailed) await pool.query('UPDATE buy_requests SET emailed = true WHERE id = $1', [row.id]);
+  // Emailed in the background so the person does not wait for Gmail; the request is already saved.
+  if (env.salesEmail) {
+    sendMail({ to: env.salesEmail, replyTo: f.email, subject: `Clinq purchase request: ${f.name} (${f.clinicName ?? f.phone})`, text })
+      .then((ok) => ok && pool.query('UPDATE buy_requests SET emailed = true WHERE id = $1', [row.id]))
+      .catch(() => {});
+  }
   return { ok: true };
 }
