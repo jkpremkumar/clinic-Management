@@ -17,6 +17,9 @@ import demoRoutes from './routes/demo.routes.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // Online, requests pass through the host's proxies (Vercel -> Render). Trust them so rate limits see each
+  // visitor's own address instead of counting everyone as the proxy. Off locally and in tests.
+  if (env.isProduction) app.set('trust proxy', true);
   app.use(helmet());
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
